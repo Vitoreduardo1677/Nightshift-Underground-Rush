@@ -18,6 +18,7 @@ const BUST_TIME := 2.4
 var player: Vehicle
 var physics_root: Node2D
 var hud: Node
+var races: RaceManager
 var avenues_x: Array = []
 var avenues_y: Array = []
 
@@ -205,13 +206,22 @@ func _process(delta: float) -> void:
 		_bust_time = 0.0
 
 func _check_patrol_contact() -> void:
-	if _ram_cd > 0.0 or player.velocity.length() < 8.0:
+	if _ram_cd > 0.0:
 		return
+	var speeding := player.speed_kmh() > 140.0
+	var racing := races != null and races.is_busy()
 	for entry in _patrols:
 		var v: Vehicle = entry["vehicle"]
-		if is_instance_valid(v) and player.position.distance_to(v.position) < 5.0:
+		if not is_instance_valid(v):
+			continue
+		var d := player.position.distance_to(v.position)
+		if d < 5.0 and player.velocity.length() > 8.0:
 			_ram_cd = 6.0
 			add_heat(1, "A POLICIA VIU VOCE")
+			return
+		if speeding and not racing and d < 30.0:
+			_ram_cd = 12.0
+			add_heat(1, "DIRECAO PERIGOSA")
 			return
 
 func _bust() -> void:

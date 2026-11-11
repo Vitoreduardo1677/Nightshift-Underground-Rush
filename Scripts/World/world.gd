@@ -173,6 +173,7 @@ func _build_hud() -> void:
 	police.name = "PoliceManager"
 	add_child(police)
 	police.setup(player, physics_root, hud, data.get("avenues_x", []), data.get("avenues_y", []))
+	police.races = races
 	traffic = TrafficManager.new()
 	traffic.name = "TrafficManager"
 	add_child(traffic)

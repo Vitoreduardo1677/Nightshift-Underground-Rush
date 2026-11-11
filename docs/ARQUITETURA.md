@@ -116,7 +116,8 @@ exploracao. Missoes concluidas ficam esmaecidas e nao reaparecem.
 `Scripts/Police/`:
 
 - `police_manager.gd`: nivel de procurado (0-5), patrulhas em loop, geracao de viaturas
-  de perseguicao, carencia inicial, deteccao por contato com patrulha, fuga apos 6 s
+  de perseguicao, carencia inicial, deteccao por contato ou excesso de velocidade
+  perto de uma patrulha, fuga apos 6 s
   longe (>150 m), prisao apos 2.4 s parado perto de uma viatura, multa e sinais
   `busted` / `escaped`.
 - `police_chaser.gd`: perseguicao pela malha de ruas (escolhe avenida e esquina),
