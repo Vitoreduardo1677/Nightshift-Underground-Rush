@@ -67,20 +67,45 @@ func _process(delta: float) -> void:
 func _pick_colors(rng: RandomNumberGenerator) -> void:
 	var neons := [Color("ff2d55"), Color("2f6bff"), Color("a44bff"), Color("f2f4f8"), Color("ff7a1a")]
 	neon = neons[rng.randi_range(0, neons.size() - 1)]
-	match style:
-		"residential":
-			facade = [Color("232732"), Color("2a2f3b"), Color("1f232c")][rng.randi_range(0, 2)]
-			roof = Color("181c24")
-		"industrial":
-			facade = [Color("22262e"), Color("2a2f38"), Color("1d2129")][rng.randi_range(0, 2)]
-			roof = Color("191d24")
-		"garage":
-			facade = Color("262a34")
-			roof = Color("171a21")
-			neon = Color("ff2d55")
-		_:
-			facade = [Color("272c37"), Color("2d3340"), Color("232833")][rng.randi_range(0, 2)]
-			roof = Color("1a1e26")
+	var i := rng.randi_range(0, 2)
+	if DayLight.is_day():
+		match style:
+			"residential":
+				facade = [Color("b7ab99"), Color("a89c8a"), Color("c0b4a2")][i]
+				roof = Color("6f6a62")
+			"industrial":
+				facade = [Color("8b8d88"), Color("7c7f7a"), Color("96958c")][i]
+				roof = Color("5f625f")
+			"port":
+				facade = [Color("7e8386"), Color("8b8f90"), Color("73787b")][i]
+				roof = Color("5a5f62")
+			"downtown":
+				facade = [Color("8a939e"), Color("7d8794"), Color("97a0aa")][i]
+				roof = Color("5c636c")
+			"garage":
+				facade = Color("6f7276")
+				roof = Color("4e5155")
+				neon = Color("ff2d55")
+			_:
+				facade = [Color("9aa0a8"), Color("8f959d"), Color("a6a9ad")][i]
+				roof = Color("6b7078")
+		if rng.randf() < 0.34:
+			roof = [Color("806c5c"), Color("6c7364"), Color("58626d")][i]
+	else:
+		match style:
+			"residential":
+				facade = [Color("232732"), Color("2a2f3b"), Color("1f232c")][i]
+				roof = Color("181c24")
+			"industrial":
+				facade = [Color("22262e"), Color("2a2f38"), Color("1d2129")][i]
+				roof = Color("191d24")
+			"garage":
+				facade = Color("262a34")
+				roof = Color("171a21")
+				neon = Color("ff2d55")
+			_:
+				facade = [Color("272c37"), Color("2d3340"), Color("232833")][i]
+				roof = Color("1a1e26")
 
 func _p(px: float, py: float, h: float) -> Vector2:
 	return IsoSpace.to_screen(Vector3(px, py, h)) - _origin
@@ -101,7 +126,7 @@ func _build_windows(rng: RandomNumberGenerator) -> void:
 		_bands.append([_p(x0 + 1.3, y1 + 0.12, h0), _p(x1 - 1.3, y1 + 0.12, h0), _p(x1 - 1.3, y1 + 0.12, h1), _p(x0 + 1.3, y1 + 0.12, h1)])
 		if style == "industrial":
 			continue
-		var lit_chance := 0.62 if style == "residential" else 0.48
+		var lit_chance := DayLight.window_lit_chance() * (1.25 if style == "residential" else 1.0)
 		for side in 2:
 			if rng.randf() > lit_chance:
 				continue
@@ -109,7 +134,7 @@ func _build_windows(rng: RandomNumberGenerator) -> void:
 			for i in count:
 				var warm := rng.randf() < 0.72
 				var col := Color("ffd9a0") if warm else Color(neon.r, neon.g, neon.b, 1.0)
-				col.a = 0.85
+				col.a = 0.85 if DayLight.preset == DayLight.Preset.NIGHT else 0.6
 				if side == 0:
 					var a := rng.randf_range(y0 + 2.0, y1 - 5.0)
 					var b := a + rng.randf_range(1.4, 2.6)
@@ -166,15 +191,17 @@ func _draw() -> void:
 	var y1 := rect.end.y
 	var h := height
 
-	var side_x := Color(facade.r * 1.0, facade.g * 1.0, facade.b * 1.04, 1.0)
-	var side_y := Color(facade.r * 0.84, facade.g * 0.84, facade.b * 0.92, 1.0)
-	var roof_col := Color(roof.r * 1.62, roof.g * 1.62, roof.b * 1.78, 1.0)
+	var kx := DayLight.facade_light(Vector2(1.0, 0.0))
+	var ky := DayLight.facade_light(Vector2(0.0, 1.0)) * 0.93
+	var side_x := Color(facade.r * kx, facade.g * kx, facade.b * kx * 1.02, 1.0)
+	var side_y := Color(facade.r * ky, facade.g * ky, facade.b * ky * 1.04, 1.0)
+	var roof_col := Color(roof.r * DayLight.roof_light(), roof.g * DayLight.roof_light(), roof.b * DayLight.roof_light() * 1.05, 1.0)
 
 	draw_colored_polygon(PackedVector2Array([_p(x1, y0, 0), _p(x1, y1, 0), _p(x1, y1, h), _p(x1, y0, h)]), side_x)
 	draw_colored_polygon(PackedVector2Array([_p(x0, y1, 0), _p(x1, y1, 0), _p(x1, y1, h), _p(x0, y1, h)]), side_y)
 
 	for band in _bands:
-		draw_colored_polygon(PackedVector2Array(band), Color(0.05, 0.07, 0.1, 0.75))
+		draw_colored_polygon(PackedVector2Array(band), DayLight.window_glass())
 	for item in _lit:
 		var pts := PackedVector2Array([item[0], item[1], item[2], item[3]])
 		draw_colored_polygon(pts, item[4])

@@ -21,6 +21,8 @@ func _process(delta: float) -> void:
 		return
 	position = vehicle.position
 	rotation = vehicle.rotation
+	if _glow != null:
+		_glow.modulate.a = 0.22 + 0.45 * DayLight.headlight_level()
 	queue_redraw()
 	_update_skid(delta)
 
@@ -62,14 +64,17 @@ func _draw() -> void:
 		Vector2(half_l + 15.0, 5.6),
 		Vector2(half_l - 0.2, half_w * 0.55),
 	])
-	draw_colored_polygon(cone, Color(0.86, 0.92, 1.0, 0.075))
+	var lit := 0.0
+	if vehicle != null:
+		lit = vehicle.headlight_power * DayLight.headlight_level()
+	draw_colored_polygon(cone, Color(0.92, 0.95, 1.0, 0.085 * lit))
 	var core := PackedVector2Array([
 		Vector2(half_l - 0.2, -half_w * 0.5),
 		Vector2(half_l + 8.0, -2.6),
 		Vector2(half_l + 8.0, 2.6),
 		Vector2(half_l - 0.2, half_w * 0.5),
 	])
-	draw_colored_polygon(core, Color(0.92, 0.96, 1.0, 0.07))
+	draw_colored_polygon(core, Color(0.98, 0.99, 1.0, 0.075 * lit))
 
 func _draw_ellipse(centre: Vector2, rx: float, ry: float, color: Color) -> void:
 	var pts := PackedVector2Array()

@@ -24,8 +24,8 @@ static func vignette() -> GradientTexture2D:
 	if _vignette == null:
 		var g := Gradient.new()
 		g.set_color(0, Color(0, 0, 0, 0))
-		g.set_color(1, Color(0, 0, 0, 0.72))
-		g.add_point(0.66, Color(0, 0, 0, 0.10))
+		g.set_color(1, Color(0, 0, 0, DayLight.vignette_alpha()))
+		g.add_point(0.66, Color(0, 0, 0, DayLight.vignette_alpha() * 0.14))
 		_vignette = GradientTexture2D.new()
 		_vignette.gradient = g
 		_vignette.fill = GradientTexture2D.FILL_RADIAL

@@ -80,6 +80,18 @@ static func build(spec: VehicleSpec) -> Array:
 	var wing_y := belt + 0.34
 	_add_box(faces, Vector3(-half_l + 0.10, wing_y, 0.0), Vector3(0.16, 0.06, half_w * 1.55), spec.accent_color.lightened(0.15))
 
+	# --- police light bar
+	if spec.catalog_id == "police_interceptor":
+		var bar_y := top_y + 0.10
+		var first := faces.size()
+		_add_box(faces, Vector3(-0.40, bar_y, 0.36), Vector3(0.46, 0.14, 0.5), Color("1f5bff"))
+		for i in range(first, faces.size()):
+			(faces[i] as Face).emissive = true
+		first = faces.size()
+		_add_box(faces, Vector3(-0.40, bar_y, -0.36), Vector3(0.46, 0.14, 0.5), Color("ff2233"))
+		for i in range(first, faces.size()):
+			(faces[i] as Face).emissive = true
+
 	return faces
 
 static func _tapered(faces: Array, bottom: Array, top: Array, side_color: Color, top_color: Color) -> void:

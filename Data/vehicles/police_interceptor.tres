@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Vehicles/vehicle_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+display_name = "INTERCEPTOR"
+catalog_id = "police_interceptor"
+price = 0
+max_speed = 56.0
+accel = 17.0
+brake_force = 38.0
+reverse_max_speed = 13.0
+rolling_resist = 2.4
+air_drag = 0.0008
+grip = 9.0
+drift_grip = 1.2
+turn_rate_low = 2.6
+turn_rate_high = 1.0
+turn_speed_ref = 30.0
+nitro_capacity = 2.0
+nitro_accel_mult = 1.2
+nitro_speed_bonus = 0.08
+nitro_recharge = 0.05
+length = 4.5
+width = 1.95
+ride_height = 0.26
+cabin_height = 0.6
+body_color = Color(0.88, 0.9, 0.94, 1)
+accent_color = Color(0.08, 0.16, 0.55, 1)

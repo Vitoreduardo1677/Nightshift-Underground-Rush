@@ -6,8 +6,8 @@ extends Camera2D
 @export var target: Vehicle
 @export var follow_speed := 7.5
 @export var look_ahead := 0.22
-@export var zoom_idle := 1.0
-@export var zoom_fast := 0.8
+@export var zoom_idle := 0.94
+@export var zoom_fast := 0.76
 @export var vertical_bias := 62.0
 
 var _shake := 0.0

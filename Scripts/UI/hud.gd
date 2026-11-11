@@ -6,6 +6,10 @@ const RED := Color("ff2d55")
 const BLUE := Color("6f9bff")
 
 var vehicle: Vehicle
+var drift: DriftScorer
+var races: RaceManager
+var missions: MissionManager
+var police: PoliceManager
 var district := "NIGHT CITY"
 
 var _painter: HudPainter
@@ -19,6 +23,13 @@ var _hint: Label
 var _toast_label: Label
 var _toast_time := 0.0
 var _nitro_title: Label
+var _drift_label: Label
+var _drift_popup: Label
+var _objective: Label
+var _heat: Label
+var _minimap: Minimap
+var _last_drift_total := -1
+var _popup_time := 0.0
 
 func _ready() -> void:
 	layer = 6
@@ -27,6 +38,10 @@ func _ready() -> void:
 	add_child(_painter)
 	_painter.vehicle = vehicle
 	_build_labels()
+	_minimap = Minimap.new()
+	_minimap.name = "Minimap"
+	_minimap.player = vehicle
+	add_child(_minimap)
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 	_update_money(GameState.money)
@@ -42,7 +57,11 @@ func _build_labels() -> void:
 	_rep = _label("REP 0", 17, DIM)
 	_district = _label(district, 16, DIM)
 	_nitro_title = _label("NITRO", 12, DIM)
-	_hint = _label("W ACELERAR     S FREAR     A / D VIRAR     ESPACO FREIO DE MAO     SHIFT NITRO     ESC PAUSA     R RE COLOCAR", 11, Color(0.78, 0.83, 0.92, 0.62))
+	_drift_label = _label("", 22, Color("58c2ff"))
+	_drift_popup = _label("", 26, Color("ffd166"))
+	_objective = _label("", 17, Color("ffd166"))
+	_heat = _label("", 16, RED)
+	_hint = _label("W ACELERAR    S FREAR    A / D VIRAR    ESPACO FREIO DE MAO    SHIFT NITRO    H FAROIS    E INTERAGIR    ESC PAUSA", 11, Color(0.78, 0.83, 0.92, 0.62))
 	_toast_label = _label("", 20, RED)
 	_toast_label.modulate.a = 0.0
 
@@ -71,10 +90,16 @@ func _layout() -> void:
 	_place(_district, Rect2(vs.x - 380.0, 24.0, 340.0, 24.0))
 	_place(_hint, Rect2(vs.x * 0.5 - 420.0, vs.y - 30.0, 840.0, 20.0))
 	_place(_toast_label, Rect2(vs.x * 0.5 - 320.0, vs.y * 0.18, 640.0, 34.0))
+	_place(_drift_label, Rect2(vs.x * 0.5 - 300.0, vs.y - 132.0, 600.0, 32.0))
+	_place(_drift_popup, Rect2(vs.x * 0.5 - 300.0, vs.y - 168.0, 600.0, 34.0))
+	_place(_objective, Rect2(40.0, 86.0, 620.0, 26.0))
+	_place(_heat, Rect2(40.0, 112.0, 320.0, 24.0))
 	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_rep.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_nitro_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_district.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_heat.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 func _place(l: Label, r: Rect2) -> void:
 	l.position = r.position
@@ -84,6 +109,10 @@ func _process(delta: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
 	_painter.vehicle = vehicle
+	_minimap.player = vehicle
+	_minimap.races = races
+	_minimap.missions = missions
+	_minimap.police = police
 	_speed.text = str(int(round(vehicle.speed_kmh())))
 	_speed.add_theme_color_override("font_color", RED if vehicle.speed_ratio() > 0.86 else INK)
 	var g := vehicle.gear_number()
@@ -93,6 +122,42 @@ func _process(delta: float) -> void:
 		_toast_label.modulate.a = clampf(_toast_time, 0.0, 1.0)
 		if _toast_time <= 0.0:
 			_toast_label.text = ""
+	_update_drift(delta)
+	var level := police.wanted if police != null and is_instance_valid(police) else 0
+	if level > 0:
+		_heat.text = "PROCURADO  " + "#".repeat(level) + "-".repeat(5 - level)
+		_heat.modulate.a = 0.65 + 0.35 * absf(sin(Time.get_ticks_msec() / 220.0))
+	else:
+		_heat.text = ""
+
+func set_objective(text: String) -> void:
+	if _objective != null:
+		_objective.text = text
+
+func _update_drift(delta: float) -> void:
+	if drift == null or not is_instance_valid(drift):
+		return
+	var current := drift.chain_score()
+	if current > 0:
+		_drift_label.text = "DRIFT %s   x%.1f" % [_group(current), drift.multiplier]
+		_drift_label.modulate.a = 1.0
+	else:
+		_drift_label.modulate.a = maxf(0.0, _drift_label.modulate.a - delta * 1.6)
+		if _drift_label.modulate.a <= 0.0:
+			_drift_label.text = ""
+	if _last_drift_total < 0:
+		_last_drift_total = drift.total
+	elif drift.total != _last_drift_total:
+		_drift_popup.text = "+" + _group(drift.total - _last_drift_total)
+		_drift_popup.modulate.a = 1.0
+		_popup_time = 1.1
+		_last_drift_total = drift.total
+	if _popup_time > 0.0:
+		_popup_time -= delta
+		_drift_popup.modulate.a = clampf(_popup_time, 0.0, 1.0)
+	elif _drift_popup.modulate.a > 0.0:
+		_drift_popup.text = ""
+		_drift_popup.modulate.a = 0.0
 
 func toast(message: String) -> void:
 	_toast_label.text = message

@@ -14,6 +14,10 @@ var _steer := 0.0
 func setup(v: Vehicle) -> void:
 	vehicle = v
 	faces = CarModel.build(v.spec)
+	var fx := CarFx.new()
+	fx.name = "CarFx"
+	add_child(fx)
+	fx.setup(v)
 	snap()
 
 ## Static preview used by the editor: draws the car without a physics body.
@@ -40,7 +44,8 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	var light := LIGHT.normalized()
+	var light := DayLight.car_light_dir()
+	var ambient := DayLight.car_ambient()
 	var visible_faces: Array = []
 	var depths: Array = []
 	for f in faces:
@@ -71,7 +76,7 @@ func _draw() -> void:
 		var shade := 1.0
 		if not face.emissive:
 			var nn := IsoSpace.local_to_world(face.normal, _heading)
-			shade = 0.36 + 0.72 * maxf(0.0, Vector3(nn.x, nn.y, nn.z).normalized().dot(light))
+			shade = ambient + (1.14 - ambient) * maxf(0.0, Vector3(nn.x, nn.y, nn.z).normalized().dot(light))
 		var base: Color = face.color
 		var color := Color(base.r * shade, base.g * shade, base.b * shade, base.a)
 		if face.tail:

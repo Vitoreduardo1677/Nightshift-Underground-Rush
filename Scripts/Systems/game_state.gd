@@ -11,6 +11,7 @@ var reputation: int = 0
 var selected_car: String = "stalker_gt"
 var owned_cars: Array = ["stalker_gt"]
 var best_times: Dictionary = {}
+var completed_missions: Array = []
 
 func _ready() -> void:
 	load_game()
@@ -35,6 +36,7 @@ func save_game() -> void:
 		"selected_car": selected_car,
 		"owned_cars": owned_cars,
 		"best_times": best_times,
+		"completed_missions": completed_missions,
 	}
 	file.store_string(JSON.stringify(payload, "\t"))
 	file.close()
@@ -59,5 +61,16 @@ func load_game() -> void:
 	var times = d.get("best_times", {})
 	if typeof(times) == TYPE_DICTIONARY:
 		best_times = times
+	var missions = d.get("completed_missions", [])
+	if typeof(missions) == TYPE_ARRAY:
+		completed_missions = missions
 	money_changed.emit(money)
 	reputation_changed.emit(reputation)
+
+func mission_done(id: String) -> bool:
+	return completed_missions.has(id)
+
+func complete_mission(id: String) -> void:
+	if not completed_missions.has(id):
+		completed_missions.append(id)
+		save_game()

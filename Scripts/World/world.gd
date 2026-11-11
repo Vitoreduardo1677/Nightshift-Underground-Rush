@@ -14,10 +14,17 @@ var physics_root: Node2D
 var camera: ChaseCamera
 var player: Vehicle
 var hud: CanvasLayer
+var drift: DriftScorer
+var speed_fx: Node2D
+var races: RaceManager
+var missions: MissionManager
+var police: PoliceManager
+var prompt_hub: PromptHub
 var data: Dictionary = {}
 var spawn_position := Vector2.ZERO
 var spawn_heading := 0.0
 var _pause_menu: CanvasLayer
+var _cull_timer := 0.0
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
@@ -31,6 +38,7 @@ func _ready() -> void:
 	_spawn_player()
 	_setup_camera()
 	_build_overlay()
+	_build_drift()
 	_build_hud()
 
 ## The city is generated, so the same build runs in the editor to preview it there.
@@ -131,7 +139,7 @@ func _build_overlay() -> void:
 	layer.layer = 8
 	add_child(layer)
 	var tint := ColorRect.new()
-	tint.color = Color(0.06, 0.09, 0.2, 0.1)
+	tint.color = DayLight.ambient_tint()
 	tint.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(tint)
@@ -147,12 +155,66 @@ func _build_hud() -> void:
 	add_child(hud)
 	hud.vehicle = player
 	hud.district = str(data.get("district", "NIGHT CITY"))
+	hud.drift = drift
+	speed_fx.vehicle = player
+	var race_hud: CanvasLayer = load("res://Scripts/Races/race_hud.gd").new()
+	race_hud.name = "RaceHUD"
+	add_child(race_hud)
+	prompt_hub = PromptHub.new()
+	prompt_hub.name = "PromptHub"
+	add_child(prompt_hub)
+	prompt_hub.setup(race_hud)
+	races = RaceManager.new()
+	races.name = "RaceManager"
+	add_child(races)
+	races.setup(player, ground, objects, physics_root, race_hud, prompt_hub)
+	police = PoliceManager.new()
+	police.name = "PoliceManager"
+	add_child(police)
+	police.setup(player, physics_root, hud, data.get("avenues_x", []), data.get("avenues_y", []))
+	missions = MissionManager.new()
+	missions.name = "MissionManager"
+	add_child(missions)
+	missions.setup(player, ground, physics_root, hud, races, drift, police, prompt_hub)
+	races.mission_manager = missions
+	hud.races = races
+	hud.missions = missions
+	hud.police = police
+
+func _build_drift() -> void:
+	drift = DriftScorer.new()
+	drift.name = "DriftScorer"
+	drift.vehicle = player
+	add_child(drift)
+	player.crashed.connect(func(_s): drift.on_crash())
+	var layer := CanvasLayer.new()
+	layer.name = "SpeedFX"
+	layer.layer = 7
+	add_child(layer)
+	speed_fx = load("res://Scripts/UI/speed_fx.gd").new()
+	speed_fx.name = "SpeedLines"
+	layer.add_child(speed_fx)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause_menu"):
 		_set_paused(true)
 	if event.is_action_pressed("reset_car") and player != null:
 		_reset_car()
+
+## Only the street furniture and buildings around the camera keep drawing: the city
+## is far larger than the screen area it needs to submit.
+func _process(delta: float) -> void:
+	_cull_timer += delta
+	if _cull_timer < 0.2 or objects == null or camera == null:
+		return
+	_cull_timer = 0.0
+	var zoom := maxf(camera.zoom.x, 0.01)
+	var span := get_viewport_rect().size / zoom
+	var view := Rect2(camera.position - span * 0.5, span).grow(420.0)
+	for child in objects.get_children():
+		if child is Node2D:
+			var item := child as Node2D
+			item.visible = view.has_point(item.position)
 
 func _set_paused(paused: bool) -> void:
 	if paused and _pause_menu == null:
@@ -176,6 +238,12 @@ func _on_quit_to_menu() -> void:
 func _reset_car() -> void:
 	if player == null:
 		return
+	if races != null:
+		races.abort("CORRIDA ABANDONADA")
+	if missions != null:
+		missions.abort("MISSAO ABANDONADA")
+	if police != null:
+		police.clear_wanted()
 	var p := player.position
 	var xs: Array = data.get("avenues_x", [])
 	var ys: Array = data.get("avenues_y", [])

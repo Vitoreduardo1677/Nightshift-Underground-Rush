@@ -1,138 +1,186 @@
-# NIGHTSHIFT: UNDERGROUND RUSH — Arquitetura Técnica
+# NIGHTSHIFT: UNDERGROUND RUSH - Arquitetura Tecnica
 
-Godot 4.x · GDScript apenas · 2D isométrico · 1280x720 (16:9) · alvo fliperama caseiro.
+Godot 4.x - GDScript apenas - 2D isometrico - 1280x720 (16:9) - alvo fliperama caseiro.
 
----
+## 1. Decisao central: duas camadas de espaco
 
-## 1. Decisão central: duas camadas de espaço
+O jogo e 2D, mas separa fisica e imagem:
 
-O jogo é **2D**, mas separa fisica e imagem:
-
-| Espaço | Conteúdo | Onde vive |
+| Espaco | Conteudo | Onde vive |
 |---|---|---|
-| **Plano** (metros) | física, colisões, posição/velocidade dos carros, rede de ruas | `World/Physics` |
-| **Tela** (pixels isométricos) | tudo o que é desenhado: chão, prédios, carros, adereços | `World/Ground`, `World/Objects` |
+| Plano (metros) | fisica, colisoes, posicao/velocidade, ruas | `World/Physics` |
+| Tela (pixels isometricos) | chao, predios, carros, aderecos, marcadores | `World/Ground`, `World/Objects` |
 
-A projeção é **ortográfica isométrica 2:1** (yaw 45°, pitch ~30°), centralizada em
-`Scripts/Systems/iso_space.gd` (`IsoSpace`). Nada mais no projeto calcula projeção.
+A projecao ortografica isometrica esta centralizada em `Scripts/Systems/iso_space.gd`
+(`IsoSpace`): yaw 45, pitch ~27, `SCALE = 20`. Nada mais calcula projecao.
+
+- `Ground`: Node2D com o transform isometrico. Ruas, faixas, sombras de predios,
+  pocas de luz, feixes de farol, marcas de pneu e marcadores de corrida/missao.
+- `Objects`: Node2D com `y_sort_enabled`. Predios e carros em `IsoSpace.from_plan`,
+  com altura real, entao um carro atras de um predio desaparece corretamente.
+- `Physics`: CharacterBody2D/StaticBody2D invisiveis em coordenadas de plano.
+
+## 2. Camera
+
+`Scripts/Systems/chase_camera.gd` num Camera2D de tela.
+
+- Segue a posicao de tela do carro com suavizacao exponencial, sem girar o cenario.
+- Look-ahead na direcao da velocidade, com o carro abaixo do centro.
+- Zoom adaptativo: `zoom_idle = 0.94` parado, `zoom_fast = 0.76` na velocidade maxima.
+- Shake em colisao e tremor leve em derrapagem.
+- Limites derivados dos cantos do mapa projetados.
+- Igual em exploracao, corrida e perseguicao.
+
+## 3. Direcao visual e luz
+
+`Scripts/Systems/day_light.gd` centraliza a ambientacao. O preset ativo e `DAY`;
+`DUSK` e `NIGHT` ja existem para eventos futuros.
+
+- Sol, direcao de sombra (alongada 1.55x), luz de fachada/telhado, vidro das janelas,
+  chance de janela acesa, intensidade de postes/neon, tint da tela e nivel dos farois.
+- `ground_painter.gd`: asfalto diurno, calcadas, guias, faixas de pedestre, rodovias,
+  agua, desgaste e sombras de predios (convex hull desenhado sob a arte da rua).
+- `iso_building.gd`: fachadas diurnas por estilo (residencial, industrial, porto,
+  centro, garagem) com janelas, faixas de vidro e telhados variados.
+- Farois: halo no sprite + cone no chao (`car_ground_fx.gd`) com intensidade
+  controlada por `DayLight.headlight_level()`; `H` liga/desliga com fade.
+
+## 4. Conducao arcade
+
+`Scripts/Vehicles/vehicle.gd` (CharacterBody2D) + `VehicleSpec` (.tres).
+
+Cada passo decompoe a velocidade em longitudinal/lateral:
+
+1. Motor acelera `v_long` ate `max_speed`; nitro multiplica aceleracao e teto.
+2. Freio desacelera; abaixo de ~0.35 m/s entra em re.
+3. Arrasto `v^2` + atrito de rolamento.
+4. Adesao lateral `v_lat *= exp(-grip*dt)`; freio de mao usa `drift_grip`.
+5. Direcao interpolada por velocidade, com autoridade proporcional e invertida em re.
+6. Teto de angulo de derrapagem (17 sem freio de mao, 50 com) para o carro nao girar.
+7. Recomposicao da velocidade e `move_and_slide`; colisao proporcional + sinal `crashed`.
+
+Sistemas acoplados:
+
+- `CarFx`: chamas do escapamento no nitro, fumaca nos pneus e halos dos farois.
+- `CarGroundFx`: sombra, cone de farol e underglow no chao.
+- `SkidMarks`: anel fixo de marcas de pneu.
+- `speed_fx.gd`: linhas radiais de velocidade em CanvasLayer.
+- `DriftScorer`: pontos por tempo/angulo, multiplicador de sequencia, banco com atraso,
+  perda da sequencia em batida. Regras exportadas no proprio node.
+
+## 5. Mundo e mapa modular
+
+`Data/world_nightcity.json` descreve avenidas (7 x 7, passo 120 m), limites (420 m),
+largura de rua, agua, spawn e 36 quarteiroes com estilo.
+
+- `city_builder.gd` constroi em duas passadas: plano (ruas/sombras) e objetos.
+- Estilos: `residential`, `commercial`, `downtown`, `industrial`, `port`, `park`,
+  `plaza`. Cada um tem paleta, altura e props proprios.
+- Postes so em meio de quadra e cruzamentos; apagados de dia.
+- `world._process` esconde a cada 0.2 s os filhos de `Objects` fora da vista (+420 px).
+- O mesmo build roda no editor (`@tool`) sem owner, entao a cena 2D mostra a cidade.
+
+## 6. Corridas
+
+`Scripts/Races/`:
+
+- `race_event.gd`: modelo e catalogo de `Data/races.json`.
+- `event_marker.gd`: marcador no chao; `race_gate.gd`: portao de checkpoint/chegada.
+- `race_manager.gd`: estados FREE/COUNTDOWN/RUNNING/DONE, prompt, 3-2-1-GO,
+  checkpoints sequenciais em raio de 24 m, voltas, cronometro, classificacao por
+  progresso (volta + checkpoint + distancia ao proximo), rivais, resultados e
+  recompensa proporcional ao lugar. Tempo recorde salvo por evento.
+- `ai_driver.gd`: segue o percurso, freia em curva, desatola em re, `skill` por
+  dificuldade e `loop_route` para patrulhas.
+- `race_hud.gd`: prompt, contagem, painel ao vivo, resultados e toast.
+
+Corridas atuais: circuito de 2 voltas, sprint ao porto, arrancada e contra o relogio.
+
+## 7. Missoes
+
+`Scripts/Missions/`:
+
+- `mission.gd`: modelo e catalogo de `Data/missions.json`.
+- `mission_marker.gd`: marcador por categoria (entrega, velocidade, drift, fuga, exploracao).
+- `mission_manager.gd`: estados FREE/ACTIVE/DONE, objetivo no HUD, marcador de destino,
+  condicoes por categoria, limite de tempo, recompensa, registro em
+  `GameState.completed_missions` e auto-fechamento do resultado.
+
+Categorias implementadas: entrega, velocidade sustentada, drift, fuga policial e
+exploracao. Missoes concluidas ficam esmaecidas e nao reaparecem.
+
+## 8. Policia
+
+`Scripts/Police/`:
+
+- `police_manager.gd`: nivel de procurado (0-5), patrulhas em loop, geracao de viaturas
+  de perseguicao, carencia inicial, deteccao por contato com patrulha, fuga apos 6 s
+  longe (>150 m), prisao apos 2.4 s parado perto de uma viatura, multa e sinais
+  `busted` / `escaped`.
+- `police_chaser.gd`: perseguicao pela malha de ruas (escolhe avenida e esquina),
+  desatola em re.
+- `Data/vehicles/police_interceptor.tres`: viatura branca/azul; `car_model.gd` desenha
+  a barra de luz emissiva.
+
+## 9. HUD e minimapa
+
+- `hud.gd` + `hud_painter.gd`: velocimetro, marcha, nitro, dinheiro, reputacao,
+  objetivo ativo, nivel de procurado, drift e dicas de controle.
+- `minimap.gd`: ruas, agua, jogador com rumo, marcadores de corrida/missao e viaturas.
+- `prompt_hub.gd`: prompt unico; corrida e missao pedem o texto e a mais proxima vence.
+- `race_hud.gd` cobre contagem, painel, resultados e avisos.
+
+## 10. Cenas e scripts
 
 ```
-screen.x = (plan.x - plan.y) * 0.7071 * SCALE
-screen.y = (plan.x + plan.y) * 0.3535 * SCALE - altura * 0.8660 * SCALE
-```
-
-- `Ground`: `Node2D` com o transform isométrico aplicado. Desenhar um retângulo em
-  coordenadas de plano ali já sai como losango no chão. Ruas, faixas, poças, sombras,
-  feixes de farol, marcas de pneu e poças de luz vivem aqui.
-- `Objects`: `Node2D` com `y_sort_enabled = true` em espaço de tela (sem squash).
-  Prédios e carros se posicionam em `IsoSpace.from_plan(...)` e desenham volume com
-  altura real, então se ocultam corretamente (um carro atrás de um prédio desaparece).
-- `Physics`: corpos `CharacterBody2D`/`StaticBody2D` em coordenadas de plano, invisíveis.
-
-**Por que não um `Node2D` com `scale(1, 0.5)` no mundo inteiro?** Porque isso achataria
-os carros e prédios. A separação acima mantém a leitura isométrica nos volumes.
-
-## 2. Sistema de câmera
-
-`Scripts/Systems/chase_camera.gd` em um `Camera2D` em espaço de tela.
-
-- Segue a posição de tela do carro com suavização exponencial (`1 - exp(-k*dt)`), sem girar o cenário.
-- *Look-ahead*: desloca o alvo na direção da velocidade (até ~22% da velocidade de tela), priorizando a estrada à frente.
-- *Bias* vertical: câmera fica acima do carro, deixando-o abaixo do centro.
-- *Zoom adaptativo*: 1.0 parado → ~0.86 na velocidade máxima.
-- *Shake* por colisão (decaimento rápido) e leve tremor em derrapagem.
-- Limites (`limit_*`) derivados dos cantos do mapa projetados: nunca aparece vazio.
-- Funciona igual em exploração e corrida (não depende de estado de corrida).
-
-## 3. Condução arcade
-
-`Scripts/Vehicles/vehicle.gd` (`Vehicle extends CharacterBody2D`), parâmetros em
-`VehicleSpec` (`.tres` em `Data/vehicles/`).
-
-Cada passo de física decompõe a velocidade em longitudinal/lateral:
-
-1. Motor acelera a componente longitudinal; limitador em `max_speed`.
-2. Freio desacelera; abaixo de ~0,2 m/s entra em ré até `reverse_max_speed`.
-3. Arrasto aerodinâmico (`v²`) + atrito de rolamento.
-4. Adesão lateral: `v_lat *= exp(-grip*dt)`; freio de mão troca `grip` por `drift_grip`.
-5. Direção: taxa de giro interpolada entre baixa e alta velocidade, com autoridade
-   proporcional à velocidade (não gira parado) e invertida em ré.
-6. Recomposição `velocity = forward*v_long + right*v_lat` e `move_and_slide()`.
-
-Derrapagem emerge da diferença entre rumo do carro e vetor velocidade (não é scriptada).
-Colisões: `get_slide_collision(i)` → reflexão com restituição 0.25, sinal `crashed(strength)`.
-
-Travas de jogabilidade validadas em jogo (telemetria própria):
-- **Teto de ângulo de derrapagem** (50° com freio de mão, 17° sem): sem ele o sinal da
-  direção invertia e o carro girava até parar. Com o teto, a derrapagem mantém a
-  velocidade e o pneu deixa marca contínua.
-- **Colisão proporcional**: só perde velocidade proporcionalmente ao quanto bateu de
-  frente; raspão em parede continua deslizando.
-
-## 4. Estrutura de cenas
-
-```
-Scenes/Main/main.tscn            Menu principal -> mundo
-Scenes/World/night_city.tscn     Mundo da cidade (monta camadas, cidade, player, câmera, HUD)
+Scenes/Main/main.tscn            menu -> mundo
+Scenes/World/night_city.tscn     mundo gerado (Ground, Objects, Physics, camera, HUD)
 Scenes/Vehicles/player_car.tscn  CharacterBody2D + Vehicle
-Scenes/UI/hud.tscn               HUD (velocímetro, marcha, nitro, dinheiro, reputação)
-Scenes/UI/main_menu.tscn         Menu inicial
-Scenes/UI/pause_menu.tscn        Pausa
+Scenes/UI/hud.tscn               HUD
+Scenes/UI/main_menu.tscn         menu inicial
+Scenes/UI/pause_menu.tscn        pausa
 ```
 
-## 5. Estrutura de scripts
-
 ```
-Scripts/Systems/iso_space.gd      Projeção isométrica (única fonte de verdade)
-Scripts/Systems/game_state.gd     Autoload: dinheiro, reputação, garagem, save/load JSON
-Scripts/Systems/chase_camera.gd   Câmera semi-fixa adaptativa
-Scripts/Systems/skid_marks.gd     Marcas de derrapagem em anel limitado
-Scripts/Vehicles/vehicle_spec.gd  Resource de desempenho/visual do carro
-Scripts/Vehicles/vehicle.gd       Física arcade + input
-Scripts/Vehicles/car_model.gd     Geometria low-poly isométrica do carro (faces 3D)
-Scripts/Vehicles/car_visual.gd    Projeção, sombreamento e desenho do carro
-Scripts/Vehicles/car_ground_fx.gd Sombra, feixes de farol, underglow no chão
-Scripts/World/city_builder.gd     Constrói cidade a partir de Data/world_nightcity.json
-Scripts/World/iso_building.gd     Desenha um prédio isométrico (faces visíveis + janelas + neon)
-Scripts/World/props.gd            Postes, poças de luz, adereços de rua
-Scripts/World/world.gd            Orquestra o mundo
-Scripts/UI/hud.gd, main_menu.gd, pause_menu.gd
-Scripts/Main/main.gd              Fluxo de telas
+Scripts/Systems/   iso_space, chase_camera, day_light, drift_scorer, game_state, skid_marks, fx_textures
+Scripts/Vehicles/  vehicle, vehicle_spec, car_model, car_visual, car_ground_fx, car_fx
+Scripts/World/     world, city_builder, ground_painter, iso_building, street_pole, street_tree
+Scripts/Races/     race_event, race_manager, ai_driver, race_gate, event_marker, race_hud
+Scripts/Missions/  mission, mission_manager, mission_marker
+Scripts/Police/    police_manager, police_chaser
+Scripts/UI/        hud, hud_painter, minimap, prompt_hub, speed_fx, menus
 ```
 
-## 6. Dados (modularidade)
+## 11. Dados
 
-- `Data/world_nightcity.json`: avenidas, blocos, estilos de bairro, spawn. Adicionar
-  uma rua/bairro = editar JSON; nenhum código novo.
-- `Data/vehicles/*.tres`: cada carro é um `VehicleSpec`. Novo carro = novo `.tres`.
+- `Data/world_nightcity.json`: ruas, quarteiroes, estilos, agua e spawn.
+- `Data/vehicles/*.tres`: um `VehicleSpec` por carro (inclui policia).
+- `Data/races.json`: id, nome, categoria, largada, heading, checkpoints, voltas,
+  limite de tempo, dificuldade, oponentes, recompensas e reputacao minima.
+- `Data/missions.json`: id, nome, categoria, descricao, inicio, destino, raio,
+  tempo, alvo de velocidade/drift, calor policial e recompensas.
+- Save em `user://nightshift_save.json`: dinheiro, reputacao, carro, carros possuidos,
+  recordes por corrida e missoes concluidas.
 
-## 7. Direção de arte (provisória, consistente)
+## 12. Otimizacao
 
-- Paleta: `#08090d` (preto), `#1b1e26` (grafite), `#c8102e`/`#ff2d55` (vermelho),
-  `#f2f4f8` (branco), `#2f6bff` (azul neon), `#a44bff` (roxo).
-- Volume por polígonos facetados com luz fixa (sem textura) — mesma perspectiva em
-  carros, prédios e postes. Zero mistura de perspectivas.
-- Neon por quads emissivos + halos translúcidos; poças de luz por gradiente radial aditivo.
-- Assets finais futuros (sprites isométricos e áudio) entram em `Assets/`, substituindo
-  desenho procedural sem mudar a lógica.
+- Culling de objetos por vista a cada 0.2 s.
+- Desenho estatico cacheado em `_draw` (ruas, predios, postes).
+- Carros desenham apenas faces visiveis, ordenadas por profundidade.
+- Marcas de pneu em anel fixo; particulas limitadas (escapamento e fumaça).
+- Sem luzes dinamicas por veiculo: farois sao halo + cone desenhado.
+- `gl_compatibility`, 1280x720, vinheta/tint em CanvasLayer barato.
 
-## 8. Otimização
-
-- Geometria estática desenhada uma vez (`_draw` cacheado): ruas, prédios, postes.
-- Só faces visíveis são geradas nos carros (culling por normal + ordenação por profundidade).
-- Marcas de pneu em anel fixo (300).
-- `gl_compatibility`, 1280x720, sem pós-processamento: vinheta e tint em `CanvasLayer` barato.
-
-## 9. Plano de execução
+## 13. Estado das etapas
 
 | Etapa | Entrega | Estado |
 |---|---|---|
-| 1 | Fundação, input, carro arcade, câmera iso | entregue no protótipo |
-| 2 | Ruas, quarteirões, prédios, colisões, área explorável | entregue (centro da Night City) |
-| 3 | Expansão do mapa, tráfego NPC, marcadores de evento, minimapa | pendente |
-| 4 | Corridas (largada, checkpoints, adversários, timer, resultados) | pendente |
-| 5 | Polícia, níveis de procurado, fuga | pendente |
-| 6 | Garagem, upgrades, economia, reputação, save | base de economia/save pronta |
-| 7 | Áudio, efeitos, animações, polimento, otimização fina | pendente |
+| 1 | Fundacao, input, carro arcade, camera iso | entregue |
+| 2 | Ruas, quarteiroes, predios, colisoes | entregue |
+| 3 | Mapa 7x7, cinco distritos, minimapa, marcadores | entregue |
+| 4 | Corridas, checkpoints, rivais, resultados, recompensas | entregue |
+| 5 | Policia, procurado, perseguicao, fuga | entregue |
+| 6 | Missoes, economia, reputacao, save | entregue |
+| 7 | Garagem/personalizacao, trafego NPC de rua, audio, polimento | pendente |
 
-Regra do projeto: não avançar de etapa sem validar a anterior em jogo.
+Regra do projeto: nao avancar de etapa sem validar a anterior em jogo.

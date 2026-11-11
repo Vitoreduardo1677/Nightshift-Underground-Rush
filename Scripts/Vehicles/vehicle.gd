@@ -18,6 +18,9 @@ var boosting := false
 
 var nitro := 1.0
 var slip := 0.0
+var headlights_on := true
+var headlight_power := 1.0
+var input_locked := false
 var visual: CarVisual
 var ground_fx: CarGroundFx
 
@@ -62,6 +65,8 @@ func _build_visuals() -> void:
 func _process(delta: float) -> void:
 	if player_controlled:
 		_read_input()
+	var want := 1.0 if headlights_on else 0.0
+	headlight_power = move_toward(headlight_power, want, delta * 3.2)
 	_physics(delta)
 
 func _physics(delta: float) -> void:
@@ -155,11 +160,20 @@ func _physics(delta: float) -> void:
 				crashed.emit(clampf(worst_into / 24.0, 0.2, 1.0))
 
 func _read_input() -> void:
+	if input_locked:
+		throttle = 0.0
+		brake_input = 0.0
+		steer_input = 0.0
+		handbrake = false
+		nitro_held = false
+		return
 	throttle = Input.get_action_strength("accelerate")
 	brake_input = Input.get_action_strength("brake")
 	steer_input = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
 	handbrake = Input.is_action_pressed("handbrake")
 	nitro_held = Input.is_action_pressed("nitro")
+	if Input.is_action_just_pressed("headlights"):
+		headlights_on = not headlights_on
 
 func respawn(plan_position: Vector2, heading: float) -> void:
 	position = plan_position

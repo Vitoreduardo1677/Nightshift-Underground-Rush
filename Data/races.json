@@ -1,0 +1,63 @@
+[
+	{
+		"id": "circuito_centro",
+		"name": "Volta do Centro",
+		"category": "circuit",
+		"start": [0.0, 150.0],
+		"heading": -90.0,
+		"laps": 2,
+		"checkpoints": [[0.0, 0.0], [0.0, -120.0], [120.0, -120.0], [120.0, 0.0], [120.0, 120.0], [0.0, 120.0]],
+		"difficulty": 1,
+		"opponents": 3,
+		"reward_money": 900,
+		"reward_rep": 35,
+		"required_rep": 0,
+		"color": "ff2d55"
+	},
+	{
+		"id": "sprint_porto",
+		"name": "Sprint ao Porto",
+		"category": "sprint",
+		"start": [0.0, -300.0],
+		"heading": 90.0,
+		"laps": 1,
+		"checkpoints": [[0.0, -120.0], [0.0, 120.0], [0.0, 250.0], [120.0, 250.0], [240.0, 250.0]],
+		"difficulty": 2,
+		"opponents": 3,
+		"reward_money": 1400,
+		"reward_rep": 55,
+		"required_rep": 0,
+		"color": "2f6bff"
+	},
+	{
+		"id": "arrancada_avenida",
+		"name": "Arrancada da Avenida",
+		"category": "drag",
+		"start": [0.0, 300.0],
+		"heading": -90.0,
+		"laps": 1,
+		"checkpoints": [[0.0, 60.0]],
+		"difficulty": 1,
+		"opponents": 1,
+		"reward_money": 700,
+		"reward_rep": 25,
+		"required_rep": 0,
+		"color": "ffb01a"
+	},
+	{
+		"id": "relogio_porto",
+		"name": "Relogio do Porto",
+		"category": "time_attack",
+		"start": [240.0, 180.0],
+		"heading": -90.0,
+		"laps": 1,
+		"time_limit": 52.0,
+		"checkpoints": [[240.0, 120.0], [360.0, 120.0], [360.0, 240.0], [120.0, 240.0], [120.0, 120.0], [240.0, 120.0]],
+		"difficulty": 2,
+		"opponents": 0,
+		"reward_money": 1100,
+		"reward_rep": 45,
+		"required_rep": 0,
+		"color": "a44bff"
+	}
+]
