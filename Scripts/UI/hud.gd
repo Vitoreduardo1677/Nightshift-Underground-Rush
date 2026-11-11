@@ -1,0 +1,117 @@
+extends CanvasLayer
+
+const INK := Color("f2f4f8")
+const DIM := Color("8e97a6")
+const RED := Color("ff2d55")
+const BLUE := Color("6f9bff")
+
+var vehicle: Vehicle
+var district := "NIGHT CITY"
+
+var _painter: HudPainter
+var _speed: Label
+var _unit: Label
+var _gear: Label
+var _money: Label
+var _rep: Label
+var _district: Label
+var _hint: Label
+var _toast_label: Label
+var _toast_time := 0.0
+var _nitro_title: Label
+
+func _ready() -> void:
+	layer = 6
+	_painter = HudPainter.new()
+	_painter.name = "Gauges"
+	add_child(_painter)
+	_painter.vehicle = vehicle
+	_build_labels()
+	_layout()
+	get_viewport().size_changed.connect(_layout)
+	_update_money(GameState.money)
+	_update_rep(GameState.reputation)
+	GameState.money_changed.connect(_update_money)
+	GameState.reputation_changed.connect(_update_rep)
+
+func _build_labels() -> void:
+	_speed = _label("0", 52, INK)
+	_unit = _label("KM/H", 13, DIM)
+	_gear = _label("N", 22, BLUE)
+	_money = _label("R$ 0", 26, INK)
+	_rep = _label("REP 0", 17, DIM)
+	_district = _label(district, 16, DIM)
+	_nitro_title = _label("NITRO", 12, DIM)
+	_hint = _label("W ACELERAR     S FREAR     A / D VIRAR     ESPACO FREIO DE MAO     SHIFT NITRO     ESC PAUSA     R RE COLOCAR", 11, Color(0.78, 0.83, 0.92, 0.62))
+	_toast_label = _label("", 20, RED)
+	_toast_label.modulate.a = 0.0
+
+func _label(text: String, font_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+	l.add_theme_constant_override("outline_size", 6)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(l)
+	return l
+
+func _layout() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var c := Vector2(vs.x - 152.0, vs.y - 140.0)
+	_place(_speed, Rect2(c.x - 100.0, c.y - 34.0, 200.0, 56.0))
+	_place(_unit, Rect2(c.x - 60.0, c.y + 18.0, 120.0, 18.0))
+	_place(_gear, Rect2(c.x - 60.0, c.y + 40.0, 120.0, 28.0))
+	_place(_nitro_title, Rect2(44.0, vs.y - 78.0, 120.0, 18.0))
+	_place(_money, Rect2(40.0, 24.0, 320.0, 34.0))
+	_place(_rep, Rect2(40.0, 58.0, 320.0, 24.0))
+	_place(_district, Rect2(vs.x - 380.0, 24.0, 340.0, 24.0))
+	_place(_hint, Rect2(vs.x * 0.5 - 420.0, vs.y - 30.0, 840.0, 20.0))
+	_place(_toast_label, Rect2(vs.x * 0.5 - 320.0, vs.y * 0.18, 640.0, 34.0))
+	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_rep.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_nitro_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_district.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+func _place(l: Label, r: Rect2) -> void:
+	l.position = r.position
+	l.size = r.size
+
+func _process(delta: float) -> void:
+	if vehicle == null or not is_instance_valid(vehicle):
+		return
+	_painter.vehicle = vehicle
+	_speed.text = str(int(round(vehicle.speed_kmh())))
+	_speed.add_theme_color_override("font_color", RED if vehicle.speed_ratio() > 0.86 else INK)
+	var g := vehicle.gear_number()
+	_gear.text = "R" if g == 0 and vehicle.velocity.dot(Vector2.RIGHT.rotated(vehicle.rotation)) < -0.5 else ("N" if g == 0 else str(g))
+	if _toast_time > 0.0:
+		_toast_time -= delta
+		_toast_label.modulate.a = clampf(_toast_time, 0.0, 1.0)
+		if _toast_time <= 0.0:
+			_toast_label.text = ""
+
+func toast(message: String) -> void:
+	_toast_label.text = message
+	_toast_time = 2.6
+	_toast_label.modulate.a = 1.0
+
+func _update_money(value: int) -> void:
+	_money.text = "R$ " + _group(value)
+
+func _update_rep(value: int) -> void:
+	_rep.text = "REPUTACAO " + _group(value)
+
+func _group(value: int) -> String:
+	var s := str(absi(value))
+	var out := ""
+	var count := 0
+	for i in range(s.length() - 1, -1, -1):
+		out = s[i] + out
+		count += 1
+		if count % 3 == 0 and i > 0:
+			out = "." + out
+	return out

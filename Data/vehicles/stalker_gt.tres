@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Vehicles/vehicle_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+display_name = "STALKER GT"
+catalog_id = "stalker_gt"
+price = 0
+max_speed = 54.0
+accel = 16.5
+brake_force = 36.0
+reverse_max_speed = 13.0
+rolling_resist = 2.4
+air_drag = 0.0008
+grip = 8.8
+drift_grip = 0.85
+turn_rate_low = 2.6
+turn_rate_high = 1.02
+turn_speed_ref = 30.0
+nitro_capacity = 3.4
+nitro_accel_mult = 1.55
+nitro_speed_bonus = 0.16
+nitro_recharge = 0.1
+length = 4.4
+width = 1.9
+ride_height = 0.26
+cabin_height = 0.62
+body_color = Color(0.78, 0.05, 0.14, 1)
+accent_color = Color(0.035, 0.04, 0.06, 1)

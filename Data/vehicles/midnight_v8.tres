@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Vehicles/vehicle_spec.gd" id="1_spec"]
+
+[resource]
+script = ExtResource("1_spec")
+display_name = "MIDNIGHT V8"
+catalog_id = "midnight_v8"
+price = 14500
+max_speed = 58.0
+accel = 18.5
+brake_force = 32.0
+reverse_max_speed = 13.0
+rolling_resist = 2.8
+air_drag = 0.0009
+grip = 7.1
+drift_grip = 0.7
+turn_rate_low = 2.35
+turn_rate_high = 0.92
+turn_speed_ref = 32.0
+nitro_capacity = 3.0
+nitro_accel_mult = 1.6
+nitro_speed_bonus = 0.18
+nitro_recharge = 0.09
+length = 4.75
+width = 2.0
+ride_height = 0.26
+cabin_height = 0.58
+body_color = Color(0.11, 0.13, 0.18, 1)
+accent_color = Color(0.62, 0.66, 0.74, 1)

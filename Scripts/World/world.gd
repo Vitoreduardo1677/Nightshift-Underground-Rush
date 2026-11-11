@@ -1,0 +1,169 @@
+extends Node2D
+## Night City explorer mode: builds layers, city, player car, camera and HUD.
+
+const CITY_DATA := "res://Data/world_nightcity.json"
+const PLAYER_SCENE := preload("res://Scenes/Vehicles/player_car.tscn")
+const HUD_SCENE := preload("res://Scenes/UI/hud.tscn")
+const PAUSE_SCENE := preload("res://Scenes/UI/pause_menu.tscn")
+const DEFAULT_CAR := "res://Data/vehicles/stalker_gt.tres"
+
+var ground: Node2D
+var objects: Node2D
+var physics_root: Node2D
+var camera: ChaseCamera
+var player: Vehicle
+var hud: CanvasLayer
+var data: Dictionary = {}
+var spawn_position := Vector2.ZERO
+var spawn_heading := 0.0
+var _pause_menu: CanvasLayer
+
+func _ready() -> void:
+	data = _read_city()
+	_build_layers()
+	var builder := CityBuilder.new()
+	builder.build(data, ground, objects, physics_root)
+	_add_skid_layer()
+	_spawn_player()
+	_setup_camera()
+	_build_overlay()
+	_build_hud()
+
+func _add_skid_layer() -> void:
+	var skids: Node2D = load("res://Scripts/Systems/skid_marks.gd").new()
+	skids.name = "SkidMarks"
+	ground.add_child(skids)
+
+func _read_city() -> Dictionary:
+	var file := FileAccess.open(CITY_DATA, FileAccess.READ)
+	if file == null:
+		push_error("Night City data missing: %s" % CITY_DATA)
+		return {}
+	var parsed = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("Night City data is not a dictionary")
+		return {}
+	return parsed
+
+func _build_layers() -> void:
+	ground = Node2D.new()
+	ground.name = "Ground"
+	ground.transform = IsoSpace.ground_basis()
+	ground.add_to_group("iso_ground")
+	add_child(ground)
+
+	objects = Node2D.new()
+	objects.name = "Objects"
+	objects.y_sort_enabled = true
+	objects.add_to_group("iso_objects")
+	add_child(objects)
+
+	physics_root = Node2D.new()
+	physics_root.name = "Physics"
+	add_child(physics_root)
+
+func _spawn_player() -> void:
+	var car := PLAYER_SCENE.instantiate()
+	var spec := load(DEFAULT_CAR) as VehicleSpec
+	if spec != null:
+		car.spec = spec
+	car.player_controlled = true
+	var spawn: Dictionary = data.get("spawn", {})
+	var pos: Array = spawn.get("pos", [0.0, 0.0])
+	spawn_position = Vector2(float(pos[0]), float(pos[1]))
+	spawn_heading = deg_to_rad(float(spawn.get("rotation", 0.0)))
+	car.position = spawn_position
+	car.rotation = spawn_heading
+	physics_root.add_child(car)
+	player = car
+
+func _setup_camera() -> void:
+	camera = ChaseCamera.new()
+	camera.name = "ChaseCamera"
+	add_child(camera)
+	camera.make_current()
+	camera.set_target(player)
+	var b := float(data.get("bounds", 180.0)) + 26.0
+	var min_p := Vector2(INF, INF)
+	var max_p := Vector2(-INF, -INF)
+	for c in [Vector2(-b, -b), Vector2(b, -b), Vector2(-b, b), Vector2(b, b)]:
+		var s := IsoSpace.from_plan(c)
+		min_p = Vector2(minf(min_p.x, s.x), minf(min_p.y, s.y))
+		max_p = Vector2(maxf(max_p.x, s.x), maxf(max_p.y, s.y))
+	camera.limit_left = int(min_p.x)
+	camera.limit_right = int(max_p.x)
+	camera.limit_top = int(min_p.y)
+	camera.limit_bottom = int(max_p.y)
+
+func _build_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "ScreenFX"
+	layer.layer = 8
+	add_child(layer)
+	var tint := ColorRect.new()
+	tint.color = Color(0.06, 0.09, 0.2, 0.1)
+	tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(tint)
+	var vignette := TextureRect.new()
+	vignette.texture = FxTextures.vignette()
+	vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(vignette)
+
+func _build_hud() -> void:
+	hud = HUD_SCENE.instantiate()
+	add_child(hud)
+	hud.vehicle = player
+	hud.district = str(data.get("district", "NIGHT CITY"))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause_menu"):
+		_set_paused(true)
+	if event.is_action_pressed("reset_car") and player != null:
+		_reset_car()
+
+func _set_paused(paused: bool) -> void:
+	if paused and _pause_menu == null:
+		get_tree().paused = true
+		_pause_menu = PAUSE_SCENE.instantiate()
+		add_child(_pause_menu)
+		_pause_menu.resume_requested.connect(_on_resume)
+		_pause_menu.quit_requested.connect(_on_quit_to_menu)
+	elif not paused and _pause_menu != null:
+		get_tree().paused = false
+		_pause_menu.queue_free()
+		_pause_menu = null
+
+func _on_resume() -> void:
+	_set_paused(false)
+
+func _on_quit_to_menu() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://Scenes/Main/main.tscn")
+
+func _reset_car() -> void:
+	if player == null:
+		return
+	var p := player.position
+	var xs: Array = data.get("avenues_x", [])
+	var ys: Array = data.get("avenues_y", [])
+	var best := Vector2(INF, INF)
+	var heading := player.rotation
+	for x in xs:
+		var cand := Vector2(float(x), p.y)
+		if cand.distance_to(p) < best.distance_to(p):
+			best = cand
+			heading = -PI * 0.5
+	for y in ys:
+		var cand2 := Vector2(p.x, float(y))
+		if cand2.distance_to(p) < best.distance_to(p):
+			best = cand2
+			heading = 0.0
+	if best.x == INF:
+		best = spawn_position
+	player.respawn(best, heading)
+	if hud != null:
+		hud.toast("CARRO RE COLOCADO NA RUA")
