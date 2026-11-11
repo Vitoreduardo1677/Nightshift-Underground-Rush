@@ -7,6 +7,18 @@ Corrida arcade 2D isometrica com mundo aberto noturno. Godot 4 + GDScript.
 Abra o projeto no Summer/Godot e pressione Play (F5). O jogo abre no menu;
 `JOGAR` entra na Night City.
 
+## Ver o jogo no editor
+
+A cidade e o carro sao gerados por codigo, entao as cenas usam scripts `@tool`:
+ao abrir `Scenes/World/night_city.tscn` na aba **2D** a cidade inteira ja aparece
+(ruas, predios, neon, postes e o carro no ponto de largada) sem rodar o jogo.
+
+- Se a vista abrir muito ampliada: roda do mouse para afastar, ou `Shift+2` (25%).
+- Os nos gerados (`Ground`, `Objects`, `Physics`) nao tem owner, entao nunca sao
+  salvos no `.tscn`: salvar a cena nao engorda o arquivo.
+- Para mudar o layout do mapa edite `Data/world_nightcity.json`; para mudar o carro
+  edite `Data/vehicles/*.tres`. A cena e reconstruida ao recarregar o script.
+
 ## Controles (InputMap, remapeavel)
 
 | Acao | Teclado | Controle |

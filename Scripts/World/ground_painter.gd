@@ -1,3 +1,4 @@
+@tool
 class_name GroundPainter
 extends Node2D
 ## Paints roads, sidewalks, markings, crosswalks and puddles in plan coordinates.

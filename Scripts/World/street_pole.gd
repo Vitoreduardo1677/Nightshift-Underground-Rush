@@ -1,3 +1,4 @@
+@tool
 class_name StreetPole
 extends Node2D
 ## Simple isometric street lamp post.

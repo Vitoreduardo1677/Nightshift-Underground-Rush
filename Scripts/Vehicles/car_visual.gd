@@ -1,3 +1,4 @@
+@tool
 class_name CarVisual
 extends Node2D
 ## Draws one car in screen space, sorted with the buildings (y-sort) so it can hide
@@ -14,6 +15,14 @@ func setup(v: Vehicle) -> void:
 	vehicle = v
 	faces = CarModel.build(v.spec)
 	snap()
+
+## Static preview used by the editor: draws the car without a physics body.
+func setup_preview(spec: VehicleSpec, plan_position: Vector2, heading: float) -> void:
+	vehicle = null
+	faces = CarModel.build(spec) if spec != null else []
+	position = IsoSpace.from_plan(plan_position)
+	_heading = heading
+	queue_redraw()
 
 func snap() -> void:
 	if vehicle == null:

@@ -1,3 +1,4 @@
+@tool
 class_name IsoBuilding
 extends Node2D
 ## One isometric building: two visible facades, a roof, window bands, lit rooms and neon.

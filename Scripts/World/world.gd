@@ -1,3 +1,4 @@
+@tool
 extends Node2D
 ## Night City explorer mode: builds layers, city, player car, camera and HUD.
 
@@ -19,6 +20,9 @@ var spawn_heading := 0.0
 var _pause_menu: CanvasLayer
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		_build_editor_preview()
+		return
 	data = _read_city()
 	_build_layers()
 	var builder := CityBuilder.new()
@@ -28,6 +32,31 @@ func _ready() -> void:
 	_setup_camera()
 	_build_overlay()
 	_build_hud()
+
+## The city is generated, so the same build runs in the editor to preview it there.
+## Preview nodes have no owner, so they are never saved into the .tscn.
+func _build_editor_preview() -> void:
+	for old_name in ["Ground", "Objects", "Physics", "ChaseCamera", "ScreenFX", "HUD"]:
+		var old := get_node_or_null(old_name)
+		if old != null:
+			remove_child(old)
+			old.free()
+	data = _read_city()
+	ground = null
+	objects = null
+	physics_root = null
+	_build_layers()
+	var builder := CityBuilder.new()
+	builder.build(data, ground, objects, physics_root)
+	var spawn: Dictionary = data.get("spawn", {})
+	var pos: Array = spawn.get("pos", [0.0, 0.0])
+	var plan := Vector2(float(pos[0]), float(pos[1]))
+	var heading := deg_to_rad(float(spawn.get("rotation", 0.0)))
+	var spec := load(DEFAULT_CAR) as VehicleSpec
+	var preview := CarVisual.new()
+	preview.name = "CarPreview"
+	objects.add_child(preview)
+	preview.setup_preview(spec, plan, heading)
 
 func _add_skid_layer() -> void:
 	var skids: Node2D = load("res://Scripts/Systems/skid_marks.gd").new()
