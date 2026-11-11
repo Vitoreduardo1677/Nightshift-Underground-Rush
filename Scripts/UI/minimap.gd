@@ -66,6 +66,15 @@ func _draw() -> void:
 		var py := _to_map(Vector2(0.0, float(y))).y
 		draw_line(Vector2(_origin.x, py), Vector2(_origin.x + _size.x, py), Color(0.34, 0.36, 0.39), maxf(2.0, _road_width * _scale()))
 
+	if races != null and races.has_method("map_route"):
+		var route: Array = races.map_route()
+		if route.size() > 1:
+			var pts := PackedVector2Array()
+			for p in route:
+				pts.append(_to_map(p))
+			var tint: Color = races.route_tint() if races.has_method("route_tint") else Color.WHITE
+			draw_polyline(pts, Color(tint.r, tint.g, tint.b, 0.85), 2.4, true)
+
 	if races != null and races.has_method("map_points"):
 		for item in races.map_points():
 			var e: Dictionary = item

@@ -95,6 +95,9 @@ largura de rua, agua, spawn e 36 quarteiroes com estilo.
 
 - `race_event.gd`: modelo e catalogo de `Data/races.json`.
 - `event_marker.gd`: marcador no chao; `race_gate.gd`: portao de checkpoint/chegada.
+- `race_route.gd`: fita do percurso no chao (tracejado, chevrons de direcao e seta
+  pulsante no proximo checkpoint), tambem desenhada no minimapa. Os marcadores de
+  largada ficam ocultos enquanto a corrida esta ativa.
 - `race_manager.gd`: estados FREE/COUNTDOWN/RUNNING/DONE, prompt, 3-2-1-GO,
   checkpoints sequenciais em raio de 24 m, voltas, cronometro, classificacao por
   progresso (volta + checkpoint + distancia ao proximo), rivais, resultados e

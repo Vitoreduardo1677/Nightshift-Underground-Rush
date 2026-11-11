@@ -65,6 +65,8 @@ perseguicao, minimapa e save de progresso.
 - Todos os carros colidem entre si (jogador, rivais, policia e trafego).
 - Nitro tem chamas, rastro luminoso, clarão e empurrao de camera; o drift ganhou
   mais giro, contra-esterco e marcas de pneu escuras.
+- Corridas mostram o percurso como uma fita com setas no chao e no minimapa; o
+  proximo checkpoint pulsa. Viaturas liberadas nao deixam mais "fantasmas" parados.
 
 Proximas etapas (ver `docs/ARQUITETURA.md`): trafego NPC de rua, garagem e
 personalizacao, audio e polimento final.

@@ -36,6 +36,7 @@ var _prompt := ""
 var _gates: Array = []
 var _rivals: Array = []
 var _markers: Array = []
+var _route: RaceRoute
 
 func setup(p_player: Vehicle, p_ground: Node2D, p_objects: Node2D, p_physics: Node2D, p_hud: Node, p_hub: Node = null) -> void:
 	player = p_player
@@ -116,6 +117,8 @@ func begin(ev: RaceEvent) -> void:
 	player.input_locked = true
 	_spawn_rivals(ev)
 	_build_gates(ev)
+	_build_route(ev)
+	_set_start_markers_visible(false)
 	_clear_prompt()
 	if hud != null and hud.has_method("begin_race"):
 		hud.begin_race(ev)
@@ -186,6 +189,32 @@ func _clear_gates() -> void:
 			g.queue_free()
 	_gates.clear()
 
+func _build_route(ev: RaceEvent) -> void:
+	_clear_route()
+	if ev.checkpoints.is_empty():
+		return
+	var pts: Array = [ev.start_position]
+	for cp in ev.checkpoints:
+		pts.append(cp)
+	if ev.category == "circuit":
+		pts.append(ev.checkpoints[0])
+	_route = RaceRoute.new()
+	_route.name = "RaceRoute"
+	ground.add_child(_route)
+	ground.move_child(_route, 1)
+	_route.setup(pts, ev.color)
+	_route.set_next(1)
+
+func _clear_route() -> void:
+	if _route != null and is_instance_valid(_route):
+		_route.queue_free()
+	_route = null
+
+func _set_start_markers_visible(value: bool) -> void:
+	for m in _markers:
+		if is_instance_valid(m):
+			(m as Node2D).visible = value
+
 func _tick_countdown(delta: float) -> void:
 	_countdown -= delta
 	var n := int(ceil(_countdown))
@@ -213,6 +242,8 @@ func _tick_race(delta: float) -> void:
 			progress = 0
 		for i in _gates.size():
 			(_gates[i] as RaceGate).set_active(i == progress)
+		if _route != null:
+			_route.set_next(progress + 1)
 	if ev.time_limit > 0.0 and time > ev.time_limit:
 		_finish(false)
 		return
@@ -263,9 +294,20 @@ func map_points() -> Array:
 		out.append({"pos": next, "color": active.color, "target": true})
 	return out
 
+## Route polyline for the minimap (empty when no race is active).
+func map_route() -> Array:
+	if _route == null or not is_instance_valid(_route) or state == State.FREE:
+		return []
+	return _route.points
+
+func route_tint() -> Color:
+	return active.color if active != null else Color("ff2d55")
+
 func _finish(success: bool) -> void:
 	state = State.DONE
 	player.input_locked = false
+	if _route != null and is_instance_valid(_route):
+		_route.clear_arrow()
 	var ev := active
 	var rows: Array = [{"name": "VOCE", "time": time, "finished": success}]
 	for r in _rivals:
@@ -300,6 +342,8 @@ func _finish(success: bool) -> void:
 func close_race() -> void:
 	_clear_rivals()
 	_clear_gates()
+	_clear_route()
+	_set_start_markers_visible(true)
 	state = State.FREE
 	active = null
 	if hud != null and hud.has_method("close_race"):

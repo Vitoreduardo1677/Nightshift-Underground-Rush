@@ -64,6 +64,13 @@ func _build_visuals() -> void:
 		fx.setup(self)
 		ground_fx = fx
 
+## Visuals live in the screen layers, outside this node, so they must go with it.
+func _exit_tree() -> void:
+	if visual != null and is_instance_valid(visual):
+		visual.queue_free()
+	if ground_fx != null and is_instance_valid(ground_fx):
+		ground_fx.queue_free()
+
 func _process(delta: float) -> void:
 	if player_controlled:
 		_read_input()
