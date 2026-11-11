@@ -56,15 +56,22 @@ Cada passo decompoe a velocidade em longitudinal/lateral:
 3. Arrasto `v^2` + atrito de rolamento.
 4. Adesao lateral `v_lat *= exp(-grip*dt)`; freio de mao usa `drift_grip`.
 5. Direcao interpolada por velocidade, com autoridade proporcional e invertida em re.
-6. Teto de angulo de derrapagem (17 sem freio de mao, 50 com) para o carro nao girar.
+   A autoridade usa a velocidade planar total, entao o carro ainda vira durante a derrapagem.
+6. Freio de mao: +60% de giro, aderencia lateral muito baixa e teto de 58 graus;
+   contra-esterco recupera aderencia. Sem freio de mao o teto e 22 graus.
 7. Recomposicao da velocidade e `move_and_slide`; colisao proporcional + sinal `crashed`.
+
+Todos os carros usam a camada 2 e colidem com o mundo e entre si (`collision_mask = 3`).
+A resposta entre carros e suave (empurrao curto) e emite `hit_vehicle`, usado pela policia.
 
 Sistemas acoplados:
 
-- `CarFx`: chamas do escapamento no nitro, fumaca nos pneus e halos dos farois.
+- `CarFx`: chamas do escapamento no nitro (aditivas, pulsando), rastro luminoso,
+  clarão de ativacao, fumaca nos pneus e halos dos farois.
 - `CarGroundFx`: sombra, cone de farol e underglow no chao.
 - `SkidMarks`: anel fixo de marcas de pneu.
-- `speed_fx.gd`: linhas radiais de velocidade em CanvasLayer.
+- `speed_fx.gd`: linhas radiais azuladas durante o nitro, em CanvasLayer.
+- `chase_camera.gd`: pequeno "kick" de zoom ao acionar o nitro.
 - `DriftScorer`: pontos por tempo/angulo, multiplicador de sequencia, banco com atraso,
   perda da sequencia em batida. Regras exportadas no proprio node.
 
@@ -116,10 +123,12 @@ exploracao. Missoes concluidas ficam esmaecidas e nao reaparecem.
 `Scripts/Police/`:
 
 - `police_manager.gd`: nivel de procurado (0-5), patrulhas em loop, geracao de viaturas
-  de perseguicao, carencia inicial, deteccao por contato ou excesso de velocidade
-  perto de uma patrulha, fuga apos 6 s
-  longe (>150 m), prisao apos 2.4 s parado perto de uma viatura, multa e sinais
-  `busted` / `escaped`.
+  de perseguicao, carencia inicial, fuga apos 6 s longe (>150 m), multa e sinais
+  `busted` / `escaped`. A perseguicao so comeca por missao ou quando o jogador
+  bate em uma viatura (`hit_vehicle`); ver o jogador passar rapido nao basta.
+- `bust_progress`: barra de "prendendo" (0-1). Enche quando uma viatura esta a menos
+  de 14 m, mais rapido de perto e mais devagar se o carro estiver em movimento;
+  esvazia ao se afastar. Cheia, prende o jogador (-R$ 200).
 - `police_chaser.gd`: perseguicao pela malha de ruas (escolhe avenida e esquina),
   desatola em re.
 - `Data/vehicles/police_interceptor.tres`: viatura branca/azul; `car_model.gd` desenha
@@ -128,7 +137,7 @@ exploracao. Missoes concluidas ficam esmaecidas e nao reaparecem.
 ## 9. HUD e minimapa
 
 - `hud.gd` + `hud_painter.gd`: velocimetro, marcha, nitro, dinheiro, reputacao,
-  objetivo ativo, nivel de procurado, drift e dicas de controle.
+  objetivo ativo, nivel de procurado, barra de prisao, drift e dicas de controle.
 - `minimap.gd`: ruas, agua, jogador com rumo, marcadores de corrida/missao e viaturas.
 - `prompt_hub.gd`: prompt unico; corrida e missao pedem o texto e a mais proxima vence.
 - `race_hud.gd` cobre contagem, painel, resultados e avisos.

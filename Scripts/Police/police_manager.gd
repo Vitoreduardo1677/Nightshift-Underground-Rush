@@ -5,6 +5,7 @@ extends Node
 signal busted
 signal escaped
 signal wanted_changed(level: int)
+signal bust_progress_changed(value: float)
 
 const CAR_SCENE := preload("res://Scenes/Vehicles/player_car.tscn")
 const POLICE_SPEC := "res://Data/vehicles/police_interceptor.tres"
@@ -12,21 +13,22 @@ const MAX_WANTED := 5
 const MAX_UNITS := 4
 const ESCAPE_RADIUS := 150.0
 const ESCAPE_TIME := 6.0
-const BUST_RADIUS := 10.0
-const BUST_TIME := 2.4
+const BUST_RADIUS := 14.0
+const BUST_FILL_NEAR := 0.42
+const BUST_FILL_FAR := 0.14
+const BUST_DECAY := 0.55
 
 var player: Vehicle
 var physics_root: Node2D
 var hud: Node
-var races: RaceManager
 var avenues_x: Array = []
 var avenues_y: Array = []
 
 var wanted := 0
+var bust_progress := 0.0
 var _units: Array = []
 var _patrols: Array = []
 var _far_time := 0.0
-var _bust_time := 0.0
 var _ram_cd := 0.0
 var _spawn_cd := 0.0
 var _grace := 0.0
@@ -37,6 +39,8 @@ func setup(p_player: Vehicle, p_physics: Node2D, p_hud: Node, x_roads: Array, y_
 	hud = p_hud
 	avenues_x = x_roads
 	avenues_y = y_roads
+	if player != null and player.has_signal("hit_vehicle"):
+		player.hit_vehicle.connect(_on_player_hit_vehicle)
 	_spawn_patrols()
 
 func _spawn_patrols() -> void:
@@ -95,7 +99,7 @@ func is_pursuing() -> bool:
 func set_heat(level: int) -> void:
 	wanted = clampi(level, 0, MAX_WANTED)
 	_far_time = 0.0
-	_bust_time = 0.0
+	_set_bust_progress(0.0)
 	_grace = 4.0 if wanted > 0 else 0.0
 	wanted_changed.emit(wanted)
 	if wanted == 0:
@@ -174,7 +178,6 @@ func _process(delta: float) -> void:
 		return
 	_ram_cd = maxf(0.0, _ram_cd - delta)
 	_grace = maxf(0.0, _grace - delta)
-	_check_patrol_contact()
 	if wanted == 0:
 		return
 	_spawn_cd = maxf(0.0, _spawn_cd - delta)
@@ -197,35 +200,37 @@ func _process(delta: float) -> void:
 	else:
 		_far_time = 0.0
 
-	if _grace <= 0.0 and nearest < BUST_RADIUS and player.velocity.length() < 3.0:
-		_bust_time += delta
-		if _bust_time >= BUST_TIME:
+	var closing := nearest < BUST_RADIUS and _grace <= 0.0
+	if closing:
+		var closeness := clampf(1.0 - nearest / BUST_RADIUS, 0.0, 1.0)
+		var slow := clampf(1.0 - player.velocity.length() / 22.0, 0.2, 1.0)
+		var rate := lerpf(BUST_FILL_FAR, BUST_FILL_NEAR, closeness) * slow
+		_set_bust_progress(bust_progress + rate * delta)
+		if bust_progress >= 1.0:
 			_bust()
 			return
 	else:
-		_bust_time = 0.0
+		_set_bust_progress(bust_progress - BUST_DECAY * delta)
 
-func _check_patrol_contact() -> void:
+func _set_bust_progress(value: float) -> void:
+	var clamped := clampf(value, 0.0, 1.0)
+	if is_equal_approx(clamped, bust_progress):
+		return
+	bust_progress = clamped
+	bust_progress_changed.emit(bust_progress)
+
+## Only a real hit on a police car starts a pursuit: seeing the player is not enough.
+func _on_player_hit_vehicle(other: Node, _strength: float) -> void:
 	if _ram_cd > 0.0:
 		return
-	var speeding := player.speed_kmh() > 140.0
-	var racing := races != null and races.is_busy()
-	for entry in _patrols:
-		var v: Vehicle = entry["vehicle"]
-		if not is_instance_valid(v):
-			continue
-		var d := player.position.distance_to(v.position)
-		if d < 5.0 and player.velocity.length() > 8.0:
-			_ram_cd = 6.0
-			add_heat(1, "A POLICIA VIU VOCE")
-			return
-		if speeding and not racing and d < 30.0:
-			_ram_cd = 12.0
-			add_heat(1, "DIRECAO PERIGOSA")
-			return
+	var car := other as Vehicle
+	if car == null or car.spec == null or car.spec.catalog_id != "police_interceptor":
+		return
+	_ram_cd = 4.0
+	add_heat(1, "VOCE BATEU NA POLICIA")
 
 func _bust() -> void:
-	_bust_time = 0.0
+	_set_bust_progress(0.0)
 	set_heat(0)
 	GameState.add_money(-200)
 	if hud != null and hud.has_method("toast"):

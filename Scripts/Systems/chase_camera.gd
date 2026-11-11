@@ -13,6 +13,8 @@ extends Camera2D
 var _shake := 0.0
 var _drift := 0.0
 var _placed := false
+var _was_boosting := false
+var _kick := 0.0
 
 func _ready() -> void:
 	process_priority = 100
@@ -42,7 +44,11 @@ func _process(delta: float) -> void:
 		position = position.lerp(desired, 1.0 - exp(-follow_speed * delta))
 
 	var speed_t := target.speed_ratio()
-	var wanted := lerpf(zoom_idle, zoom_fast, speed_t)
+	if target.boosting and not _was_boosting:
+		_kick = 1.0
+	_was_boosting = target.boosting
+	_kick = maxf(0.0, _kick - delta * 2.2)
+	var wanted := lerpf(zoom_idle, zoom_fast, speed_t) - 0.045 * _kick
 	var z := lerpf(zoom.x, wanted, 1.0 - exp(-2.4 * delta))
 	zoom = Vector2(z, z)
 

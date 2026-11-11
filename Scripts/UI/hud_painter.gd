@@ -9,6 +9,7 @@ const RED := Color("ff2d55")
 const BLUE := Color("2f6bff")
 
 var vehicle: Vehicle
+var police: PoliceManager
 
 func _process(_delta: float) -> void:
 	queue_redraw()
@@ -19,6 +20,23 @@ func _draw() -> void:
 	var vs := get_viewport_rect().size
 	_speedo(Vector2(vs.x - 152.0, vs.y - 140.0), 92.0)
 	_nitro(Rect2(44.0, vs.y - 52.0, 258.0, 16.0))
+	_bust_bar(Rect2(vs.x * 0.5 - 160.0, vs.y - 76.0, 320.0, 14.0))
+
+func _bust_bar(bar: Rect2) -> void:
+	if police == null or not is_instance_valid(police):
+		return
+	var value := clampf(police.bust_progress, 0.0, 1.0)
+	if value <= 0.001:
+		return
+	draw_rect(Rect2(bar.position - Vector2(2, 2), bar.size + Vector2(4, 4)), Color(0.03, 0.02, 0.03, 0.8))
+	draw_rect(bar, Color(0.18, 0.03, 0.05, 0.9))
+	var pulse := 0.75 + 0.25 * absf(sin(Time.get_ticks_msec() / 140.0))
+	var col := Color(1.0, 0.16, 0.28, pulse)
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * value, bar.size.y)), col)
+	for i in 10:
+		var x := bar.position.x + bar.size.x * float(i) / 10.0
+		draw_line(Vector2(x, bar.position.y), Vector2(x, bar.position.y + bar.size.y), Color(0, 0, 0, 0.35), 1.0)
+	draw_rect(bar, Color(1, 1, 1, 0.3), false, 1.0)
 
 func _speedo(c: Vector2, r: float) -> void:
 	_circle(c, r + 7.0, Color(0.02, 0.03, 0.05, 0.45))

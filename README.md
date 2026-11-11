@@ -60,5 +60,11 @@ avenidas com cinco distritos, farois com halo e feixe no chao, corridas com
 adversarios de IA, missoes com recompensa, policia com nivel de procurado e
 perseguicao, minimapa e save de progresso.
 
+- A policia so persegue quando uma missao pede ou quando voce bate na viatura.
+  Perto dela a barra PRENDENDO enche devagar; cheia, voce e preso (-R$ 200).
+- Todos os carros colidem entre si (jogador, rivais, policia e trafego).
+- Nitro tem chamas, rastro luminoso, clarão e empurrao de camera; o drift ganhou
+  mais giro, contra-esterco e marcas de pneu escuras.
+
 Proximas etapas (ver `docs/ARQUITETURA.md`): trafego NPC de rua, garagem e
 personalizacao, audio e polimento final.

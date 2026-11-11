@@ -1,6 +1,5 @@
 extends Node2D
-## Tyre trails on the isometric ground plane: a bounded ring of flat segments drawn
-## with additive blending, so damp asphalt lights up where the car slid.
+## Tyre trails on the isometric ground plane: a bounded ring of flat rubber marks.
 
 const MAX_MARKS := 420
 
@@ -10,9 +9,6 @@ var _fade_clock := 0.0
 
 func _ready() -> void:
 	add_to_group("skid_marks")
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	material = mat
 
 func add_segment(from_plan: Vector2, to_plan: Vector2, half_width: float, strength: float) -> void:
 	var span := to_plan - from_plan
@@ -52,4 +48,4 @@ func _draw() -> void:
 	for m in _marks:
 		var v: Dictionary = m
 		var alpha: float = clampf(float(v["a"]), 0.0, 1.0)
-		draw_colored_polygon(v["q"], Color(0.40, 0.46, 0.58, alpha * 0.38))
+		draw_colored_polygon(v["q"], Color(0.055, 0.06, 0.07, alpha * 0.55))

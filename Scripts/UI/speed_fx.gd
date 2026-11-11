@@ -16,7 +16,7 @@ func _draw() -> void:
 	var ratio := vehicle.speed_ratio()
 	var intensity := clampf((ratio - 0.62) / 0.38, 0.0, 1.0) * 0.45
 	if vehicle.boosting:
-		intensity = maxf(intensity, 0.85)
+		intensity = maxf(intensity, 0.95)
 	if intensity < 0.03:
 		return
 	for i in 30:
@@ -26,4 +26,7 @@ func _draw() -> void:
 		var dir := Vector2(cos(a), sin(a) * 0.78)
 		var length := (40.0 + 110.0 * intensity) * (0.4 + t)
 		var alpha := (1.0 - t) * 0.3 * intensity
-		draw_line(c + dir * r0, c + dir * (r0 + length), Color(1.0, 0.95, 0.9, alpha), 2.0, true)
+		var tint := Color(1.0, 0.95, 0.9, alpha)
+		if vehicle.boosting:
+			tint = Color(0.6, 0.84, 1.0, alpha * 1.2)
+		draw_line(c + dir * r0, c + dir * (r0 + length), tint, 2.0, true)

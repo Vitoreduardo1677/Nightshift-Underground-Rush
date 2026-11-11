@@ -27,6 +27,7 @@ var _drift_label: Label
 var _drift_popup: Label
 var _objective: Label
 var _heat: Label
+var _bust_label: Label
 var _minimap: Minimap
 var _last_drift_total := -1
 var _popup_time := 0.0
@@ -61,6 +62,8 @@ func _build_labels() -> void:
 	_drift_popup = _label("", 26, Color("ffd166"))
 	_objective = _label("", 17, Color("ffd166"))
 	_heat = _label("", 16, RED)
+	_bust_label = _label("PRENDENDO", 15, RED)
+	_bust_label.visible = false
 	_hint = _label("W ACELERAR    S FREAR    A / D VIRAR    ESPACO FREIO DE MAO    SHIFT NITRO    H FAROIS    E INTERAGIR    ESC PAUSA", 11, Color(0.78, 0.83, 0.92, 0.62))
 	_toast_label = _label("", 20, RED)
 	_toast_label.modulate.a = 0.0
@@ -94,6 +97,7 @@ func _layout() -> void:
 	_place(_drift_popup, Rect2(vs.x * 0.5 - 300.0, vs.y - 168.0, 600.0, 34.0))
 	_place(_objective, Rect2(40.0, 86.0, 620.0, 26.0))
 	_place(_heat, Rect2(40.0, 112.0, 320.0, 24.0))
+	_place(_bust_label, Rect2(vs.x * 0.5 - 150.0, vs.y - 96.0, 300.0, 18.0))
 	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_rep.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_nitro_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -109,6 +113,7 @@ func _process(delta: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
 	_painter.vehicle = vehicle
+	_painter.police = police
 	_minimap.player = vehicle
 	_minimap.races = races
 	_minimap.missions = missions
@@ -129,6 +134,7 @@ func _process(delta: float) -> void:
 		_heat.modulate.a = 0.65 + 0.35 * absf(sin(Time.get_ticks_msec() / 220.0))
 	else:
 		_heat.text = ""
+	_bust_label.visible = police != null and is_instance_valid(police) and police.bust_progress > 0.01
 
 func set_objective(text: String) -> void:
 	if _objective != null:
