@@ -62,6 +62,13 @@ Cada passo de física decompõe a velocidade em longitudinal/lateral:
 Derrapagem emerge da diferença entre rumo do carro e vetor velocidade (não é scriptada).
 Colisões: `get_slide_collision(i)` → reflexão com restituição 0.25, sinal `crashed(strength)`.
 
+Travas de jogabilidade validadas em jogo (telemetria própria):
+- **Teto de ângulo de derrapagem** (50° com freio de mão, 17° sem): sem ele o sinal da
+  direção invertia e o carro girava até parar. Com o teto, a derrapagem mantém a
+  velocidade e o pneu deixa marca contínua.
+- **Colisão proporcional**: só perde velocidade proporcionalmente ao quanto bateu de
+  frente; raspão em parede continua deslizando.
+
 ## 4. Estrutura de cenas
 
 ```
