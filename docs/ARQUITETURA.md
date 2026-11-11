@@ -78,6 +78,8 @@ largura de rua, agua, spawn e 36 quarteiroes com estilo.
   `plaza`. Cada um tem paleta, altura e props proprios.
 - Postes so em meio de quadra e cruzamentos; apagados de dia.
 - `world._process` esconde a cada 0.2 s os filhos de `Objects` fora da vista (+420 px).
+- `traffic_manager.gd`: quatro carros civis em loop pela malha, com o mesmo
+  `AiDriver` das corridas e velocidade reduzida.
 - O mesmo build roda no editor (`@tool`) sem owner, entao a cena 2D mostra a cidade.
 
 ## 6. Corridas

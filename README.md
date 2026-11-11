@@ -44,6 +44,7 @@ Scenes/                     main, world, vehicles, UI
 Scripts/Systems/            projecao iso, camera, luz do dia, drift, save, marcas
 Scripts/Vehicles/           fisica arcade + desenho isometrico + efeitos
 Scripts/World/              construcao da cidade, predios, props
+Scripts/World/traffic_manager.gd   trafego civil em loop pela malha de ruas
 Scripts/Races/              corridas, IA de percurso, portoes e HUD de corrida
 Scripts/Missions/           missoes, marcadores e objetivos
 Scripts/Police/             procurado, patrulhas e perseguicao

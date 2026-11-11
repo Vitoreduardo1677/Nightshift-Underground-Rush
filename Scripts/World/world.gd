@@ -19,6 +19,7 @@ var speed_fx: Node2D
 var races: RaceManager
 var missions: MissionManager
 var police: PoliceManager
+var traffic: TrafficManager
 var prompt_hub: PromptHub
 var data: Dictionary = {}
 var spawn_position := Vector2.ZERO
@@ -172,6 +173,10 @@ func _build_hud() -> void:
 	police.name = "PoliceManager"
 	add_child(police)
 	police.setup(player, physics_root, hud, data.get("avenues_x", []), data.get("avenues_y", []))
+	traffic = TrafficManager.new()
+	traffic.name = "TrafficManager"
+	add_child(traffic)
+	traffic.setup(physics_root)
 	missions = MissionManager.new()
 	missions.name = "MissionManager"
 	add_child(missions)
