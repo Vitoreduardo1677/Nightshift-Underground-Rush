@@ -9,6 +9,9 @@ signal hit_vehicle(other: Node, strength: float)
 
 const LAUNCH_CHARGE := 1.6
 const LAUNCH_TIME := 1.1
+## Speed ratio where each gear ends: wide low gears, so shifts are spaced out and
+## the engine note has time to be heard between them.
+const GEAR_BANDS := [0.24, 0.45, 0.63, 0.79, 0.92]
 
 @export var spec: VehicleSpec
 @export var player_controlled := false
@@ -359,7 +362,12 @@ func gear_number() -> int:
 		return 0
 	if absf(forward_speed) < 0.3:
 		return 0 if throttle <= 0.0 and brake_input <= 0.0 else 1
-	return clampi(1 + int(speed_ratio() * 5.99), 1, 6)
+	var ratio := speed_ratio()
+	var gear := 1
+	for band in GEAR_BANDS:
+		if ratio >= float(band):
+			gear += 1
+	return gear
 
 ## Live numbers for the HUD, the tests and for tuning.
 func state_report() -> Dictionary:
@@ -390,8 +398,14 @@ func rpm_ratio() -> float:
 	var gear := gear_number()
 	if gear <= 0:
 		return clampf(0.08 + throttle * 0.1 + launch_charge * 0.4, 0.0, 0.95)
-	var span := 1.0 / 6.0
-	var rel := clampf((speed_ratio() - float(gear - 1) * span) / span, 0.0, 1.0)
+	var ratio := speed_ratio()
+	var lo := 0.0
+	for i in range(gear - 1):
+		lo = float(GEAR_BANDS[i]) if i < GEAR_BANDS.size() else 1.0
+	var hi := 1.0
+	if gear - 1 < GEAR_BANDS.size():
+		hi = float(GEAR_BANDS[gear - 1])
+	var rel := clampf((ratio - lo) / maxf(hi - lo, 0.001), 0.0, 1.0)
 	var out := 0.2 + rel * 0.8
 	if wheelspin > 0.2:
 		out = maxf(out, 0.72 + wheelspin * 0.28)
