@@ -9,9 +9,15 @@ signal hit_vehicle(other: Node, strength: float)
 
 const LAUNCH_CHARGE := 1.6
 const LAUNCH_TIME := 1.1
-## Speed ratio where each gear ends: wide low gears, so shifts are spaced out and
-## the engine note has time to be heard between them.
-const GEAR_BANDS := [0.24, 0.45, 0.63, 0.79, 0.92]
+## Speed ratio where each gear ends. Four wide gears: every gear pulls for a long
+## stretch of road, so shifts stay spaced and the engine note can be heard.
+const GEAR_BANDS := [0.30, 0.58, 0.82]
+## Seconds of torque cut right after an upshift: the gear change is felt and heard
+## instead of the needle jumping straight into the next gear.
+const SHIFT_CUT := 0.22
+## Speed-ratio margin the car must fall below before it shifts back down, so a
+## gear does not flicker back and forth around its change point.
+const SHIFT_HYST := 0.045
 
 @export var spec: VehicleSpec
 @export var player_controlled := false
@@ -51,6 +57,8 @@ var _launch_boost := 0.0
 var _ramp_cd := 0.0
 var _base_mask := 3
 var _contact_frame := -1
+var _shift_cut := 0.0
+var _gear_live := 0
 
 func _ready() -> void:
 	if spec == null:
@@ -107,6 +115,7 @@ func _physics(delta: float) -> void:
 	_crash_cd = maxf(0.0, _crash_cd - delta)
 	_bump_cd = maxf(0.0, _bump_cd - delta)
 	_ramp_cd = maxf(0.0, _ramp_cd - delta)
+	_shift_cut = maxf(0.0, _shift_cut - delta)
 	_update_air(delta)
 
 	var fwd_old := Vector2.RIGHT.rotated(rotation)
@@ -145,6 +154,8 @@ func _physics(delta: float) -> void:
 	var engine := spec.accel * (spec.nitro_accel_mult if boosting else 1.0)
 	if launch_timer > 0.0:
 		engine *= 1.0 + 0.9 * _launch_boost
+	if _shift_cut > 0.0 and not boosting:
+		engine *= 0.1
 	if throttle > 0.01 and v_long < max_speed and not launch_hold:
 		v_long = minf(max_speed, v_long + engine * throttle * delta)
 
@@ -184,6 +195,21 @@ func _physics(delta: float) -> void:
 	slip = absf(v_lat)
 	if wheelspin > 0.04 and speed_abs < 18.0:
 		slip = maxf(slip, wheelspin * 6.5)
+
+	# --- gearbox: shifts up at a band, drops back only clearly below it, and cuts
+	# torque for a moment so every change is felt and heard.
+	var ratio_now := clampf(absf(v_long) / maxf(spec.max_speed, 1.0), 0.0, 1.0)
+	if v_long > 0.3:
+		var gear_now := maxi(_gear_live, 1)
+		while gear_now - 1 < GEAR_BANDS.size() and ratio_now >= float(GEAR_BANDS[gear_now - 1]):
+			gear_now += 1
+		while gear_now > 1 and ratio_now < float(GEAR_BANDS[gear_now - 2]) - SHIFT_HYST:
+			gear_now -= 1
+		if gear_now > _gear_live and _gear_live > 0:
+			_shift_cut = SHIFT_CUT
+		_gear_live = gear_now
+	else:
+		_gear_live = 0
 
 	velocity = fwd * v_long + right * v_lat
 
@@ -347,6 +373,8 @@ func respawn(plan_position: Vector2, heading: float) -> void:
 	rotation = heading
 	velocity = Vector2.ZERO
 	slip = 0.0
+	_shift_cut = 0.0
+	_gear_live = 0
 	if visual != null:
 		visual.snap()
 
@@ -362,6 +390,8 @@ func gear_number() -> int:
 		return 0
 	if absf(forward_speed) < 0.3:
 		return 0 if throttle <= 0.0 and brake_input <= 0.0 else 1
+	if _gear_live > 0:
+		return _gear_live
 	var ratio := speed_ratio()
 	var gear := 1
 	for band in GEAR_BANDS:

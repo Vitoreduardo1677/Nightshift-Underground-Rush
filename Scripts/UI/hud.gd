@@ -78,7 +78,7 @@ func _build_labels() -> void:
 	_heat = _label("", 16, RED)
 	_bust_label = _label("PRENDENDO", 15, RED)
 	_bust_label.visible = false
-	_hint = _label("W ACELERAR    S FREAR    A / D VIRAR    ESPACO FREIO DE MAO    SHIFT NITRO    S+W LAUNCH    H FAROIS    E INTERAGIR    ESC PAUSA", 11, Color(0.78, 0.83, 0.92, 0.62))
+	_hint = _label("B1 GAS    B2 FREIO    B3 NITRO    B4 ACAO    B5 FREIO DE MAO    B6 REINICIAR    PAUSA (BOTAO DEDICADO)    S+W LAUNCH", 11, Color(0.78, 0.83, 0.92, 0.62))
 	_toast_label = _label("", 20, RED)
 	_toast_label.modulate.a = 0.0
 

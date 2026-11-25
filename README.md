@@ -22,18 +22,25 @@ ao abrir `Scenes/World/night_city.tscn` na aba **2D** a cidade inteira ja aparec
 
 ## Controles (InputMap, remapeavel)
 
-| Acao | Teclado | Controle |
-|---|---|---|
-| Acelerar | `W` / seta cima | `A` / gatilho direito |
-| Frear / re | `S` / seta baixo | `B` / gatilho esquerdo |
-| Launch control | `S` + `W` parado, solte o `S` | `B` + `A` parado |
-| Virar | `A` `D` / setas | analogico esquerdo |
-| Freio de mao (derrapagem) | `Espaco` | `RB` |
-| Nitro | `Shift` | `X` |
-| Interagir (corrida/missao) | `E` | `Y` |
-| Farois | `H` | botao 4 |
-| Pausar | `Esc` / `P` | `Start` |
-| Recolocar o carro na rua | `R` | `Back` |
+Fliperama: 1 jogador, 1 joystick (direcao) + 6 botoes de acao e um botao
+separado, so para pausar/despausar.
+
+| Acao | Teclado | Fliperama (6 botoes) | Controle comum |
+|---|---|---|---|
+| Acelerar | `W` / seta cima | B1 (botao 0) | `A` / gatilho direito |
+| Frear / re | `S` / seta baixo | B2 (botao 1) | `B` / gatilho esquerdo |
+| Launch control | `S` + `W` parado, solte o `S` | B2 + B1 parado | `B` + `A` parado |
+| Virar | `A` `D` / setas | joystick, eixo X | analogico esquerdo |
+| Nitro | `Shift` | B3 (botao 2) | `X` |
+| Interagir (corrida/missao) | `E` | B4 (botao 3) | `Y` |
+| Freio de mao (derrapagem) | `Espaco` | B5 (botao 4) | `LB` |
+| Recolocar o carro na rua | `R` | B6 (botao 5) | `RB` |
+| Pausar / despausar | `Esc` / `P` | botao dedicado (6 ou 7) | `Start` / `Back` |
+| Farois | `H` | - | - |
+
+No fliperama, B1 tambem comeca a corrida no menu (nao precisa mexer no joystick
+para achar o botao JOGAR). O mapeamento completo do gabinete e a exportacao para
+Batocera estao em `docs/BATOCERA.md`.
 
 ## Estrutura
 

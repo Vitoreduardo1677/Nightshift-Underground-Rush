@@ -16,6 +16,7 @@ const BLIP_TIME := 0.28
 var vehicle: Vehicle
 var _engine: AudioStreamPlayer
 var _tyre: AudioStreamPlayer
+var _tyre2: AudioStreamPlayer
 var _music: AudioStreamPlayer
 var _launch: AudioStreamPlayer
 var _shots: Array = []
@@ -35,6 +36,7 @@ var _shift_cd := 0.0
 var _was_boosting := false
 var _gear := 0
 var _launch_was := 0.0
+var _last_rot := 0.0
 var _shift_count := 0
 var _downshift_count := 0
 var _release_count := 0
@@ -48,6 +50,12 @@ func setup(v: Vehicle) -> void:
 	_tyre = _player(SILENT_DB)
 	_tyre.stream = _tyre_loop()
 	_tyre.play()
+	# Second pass of the same squeal, offset and detuned: two tyre pairs instead of
+	# one tone, which is what a real car sounds like when it slides.
+	_tyre2 = _player(SILENT_DB)
+	_tyre2.stream = _tyre.stream
+	_tyre2.pitch_scale = 1.13
+	_tyre2.play(0.31)
 	_launch = _player(SILENT_DB)
 	_launch.stream = _launch_arm_loop()
 	_launch.play()
@@ -65,6 +73,7 @@ func setup(v: Vehicle) -> void:
 		vehicle.crashed.connect(_on_crash)
 		vehicle.hit_vehicle.connect(_on_hit)
 		_gear = vehicle.gear_number()
+		_last_rot = vehicle.rotation
 
 func _player(volume: float) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -75,8 +84,10 @@ func _player(volume: float) -> AudioStreamPlayer:
 func _process(delta: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
-	var follow := 1.0 - exp(-9.0 * delta)
-	_rpm = lerpf(_rpm, vehicle.rpm_ratio(), follow)
+	var rpm_target := vehicle.rpm_ratio()
+	# The needle falls instantly on a shift and climbs back smoothly.
+	var follow := 1.0 - exp((-13.0 if rpm_target < _rpm else -4.2) * delta)
+	_rpm = lerpf(_rpm, rpm_target, follow)
 	_shift_cd = maxf(0.0, _shift_cd - delta)
 	_blip_timer = maxf(0.0, _blip_timer - delta)
 	var boost := 1.0 if vehicle.boosting else 0.0
@@ -84,26 +95,42 @@ func _process(delta: float) -> void:
 	var arming := clampf(vehicle.launch_charge, 0.0, 1.0) if vehicle.launch_hold else 0.0
 
 	# --- engine: pitch follows the needle, blips and launch arming push it up
-	_engine.pitch_scale = (lerpf(0.72, 1.95, _rpm) + 0.22 * blip + 0.16 * arming) * (1.0 + 0.13 * boost)
+	_engine.pitch_scale = (lerpf(0.74, 1.8, _rpm) + 0.2 * blip + 0.14 * arming) * (1.0 + 0.11 * boost)
 	_engine.volume_db = lerpf(-17.0, -6.5, _rpm) + 2.5 * boost + 3.4 * blip + 1.8 * arming
 
 	# --- tyre squeal: the same sound for braking, drifting and launch wheelspin
 	var speed := vehicle.velocity.length()
 	var speed_k := clampf((speed - 2.5) / 24.0, 0.0, 1.0)
-	var slide := clampf((vehicle.slip - 1.2) / 7.5, 0.0, 1.0)
+	var rot := vehicle.rotation
+	var yaw_rate := absf(angle_difference(_last_rot, rot)) / maxf(delta, 0.0001)
+	_last_rot = rot
+	# A respawn, a reset or a ramp snap can spin the car in a single frame. That is
+	# not a slide, so it must not fire a screech.
+	if yaw_rate > 9.0:
+		yaw_rate = 0.0
+	var v_long := absf(vehicle.velocity.dot(Vector2.RIGHT.rotated(rot)))
+	var lat_g := yaw_rate * speed
+	var slip_angle := atan2(vehicle.slip, maxf(v_long, 0.5))
+	var slide := clampf((vehicle.slip - 0.6) / 5.0, 0.0, 1.0)
+	slide = maxf(slide, clampf((slip_angle - 0.04) / 0.26, 0.0, 1.0))
+	# Cornering load: any hard turn at speed scrubs the tyres, handbrake or not.
+	slide = maxf(slide, clampf((lat_g - 7.0) / 12.0, 0.0, 1.0) * 0.85)
 	var brake := clampf((vehicle.brake_input - 0.18) / 0.82, 0.0, 1.0) * speed_k
 	var target := maxf(slide, brake * 0.9)
 	if vehicle.handbrake and speed_k > 0.15:
 		target = maxf(target, 0.52 + 0.4 * speed_k)
 	if vehicle.launch_timer > 0.0 and speed_k > 0.05:
 		target = maxf(target, 0.95)
-	if vehicle.airborne or speed < 2.5:
+	if vehicle.airborne or (speed < 2.5 and vehicle.launch_timer <= 0.0):
 		target = 0.0
 	_brake_gain = brake
-	var rate := 13.0 if target > _tyre_gain else 4.5
+	var rate := 15.0 if target > _tyre_gain else 5.5
 	_tyre_gain = lerpf(_tyre_gain, target, 1.0 - exp(-rate * delta))
 	_tyre.volume_db = SILENT_DB + (TYRE_MAX_DB - SILENT_DB) * _tyre_gain
-	_tyre.pitch_scale = lerpf(0.9, 1.26, speed_k) + 0.18 * slide
+	# Heavier scrub raises the squeal a touch; the tiny jitter keeps it alive.
+	_tyre.pitch_scale = lerpf(0.88, 1.18, speed_k) + 0.14 * slide + randf_range(-0.012, 0.012)
+	_tyre2.volume_db = _tyre.volume_db - 3.5
+	_tyre2.pitch_scale = _tyre.pitch_scale * 1.13 + randf_range(-0.01, 0.01)
 
 	# --- launch control arming: engine loads up while the brake is held
 	var arm_target := 1.0 if vehicle.launch_hold else 0.0
@@ -217,44 +244,105 @@ func _engine_loop() -> AudioStreamWAV:
 		out[i] = tanh((tone + lp * 0.34) * 1.35) * 0.6
 	return _to_wav(RATE, out, true)
 
-## Tyre squeal used for braking and for drifting: two beating tones, a low scrub
-## harmonic and a hiss layer, all on whole cycles so the loop stays clean.
-func _tyre_loop() -> AudioStreamWAV:
-	var frames := 8192
-	var f0 := float(RATE) * 150.0 / float(frames)
+## Crossfades a noisy buffer tail over its head so the loop point has no click.
+func _loopify(samples: PackedFloat32Array, fade: int) -> PackedFloat32Array:
+	var n := samples.size() - fade
 	var out := PackedFloat32Array()
-	out.resize(frames)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 991
-	var lp := 0.0
-	for i in frames:
-		var t := float(i) / float(RATE)
-		var wob := sin(TAU * 3.0 * float(i) / float(frames)) + 0.5 * sin(TAU * 7.0 * float(i) / float(frames))
-		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.44)
-		var tone := sin(TAU * f0 * t) * 0.40 + sin(TAU * f0 * 1.5 * t) * 0.18
-		tone += sin(TAU * f0 * 2.0 * t) * 0.10 + sin(TAU * f0 * 0.5 * t) * 0.07
-		out[i] = (tone * (0.72 + 0.28 * wob) + lp * 0.17) * 0.58
-	return _to_wav(RATE, out, true)
+	out.resize(n)
+	for i in n:
+		out[i] = samples[i]
+	for i in fade:
+		var k := float(i) / float(fade)
+		out[i] = samples[i] * k + samples[n + i] * (1.0 - k)
+	return out
 
-## Short loud squeal for a launch: pitch drops fast while the tyres fight for grip.
+## Tyre squeal shared by braking and drifting. Real rubber is not a clean tone: it is
+## an inharmonic stack of squeal partials whose amplitude is chewed up by stick-slip
+## chatter, over a wide rubber hiss. Two voices (front and rear tyre) drift against
+## each other so the skid never sounds like a synth note.
+func _tyre_loop() -> AudioStreamWAV:
+	var frames := 11025
+	var fade := 1024
+	var total := frames + fade
+	var out := PackedFloat32Array()
+	out.resize(total)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7717
+	var f_hi := 2.0 * sin(PI * 1680.0 / float(RATE))
+	var q_hi := 1.0 / 1.15
+	var low_hi := 0.0
+	var band_hi := 0.0
+	var f_mid := 2.0 * sin(PI * 690.0 / float(RATE))
+	var q_mid := 1.0 / 2.4
+	var low_mid := 0.0
+	var band_mid := 0.0
+	var chatter_a := 0.0
+	var chatter_b := 0.0
+	var grit := 0.0
+	var drift := 0.0
+	var phase_a := 0.0
+	var phase_b := 0.0
+	var phase_c := 0.0
+	for i in total:
+		var t := float(i) / float(RATE)
+		var input := rng.randf_range(-1.0, 1.0)
+		low_hi += f_hi * band_hi
+		var high_hi := input - low_hi - q_hi * band_hi
+		band_hi += f_hi * high_hi
+		low_mid += f_mid * band_mid
+		var high_mid := input - low_mid - q_mid * band_mid
+		band_mid += f_mid * high_mid
+		# Stick-slip chatter: fast irregular flutter, front and rear tyre differ.
+		chatter_a = lerpf(chatter_a, input, 0.30)
+		chatter_b = lerpf(chatter_b, -input, 0.22)
+		grit = lerpf(grit, input, 0.02)
+		# The contact patch wanders, so the squeal pitch keeps drifting.
+		drift = lerpf(drift, input, 0.0012)
+		var front := 0.70 + 0.30 * chatter_a
+		var rear := 0.68 + 0.32 * chatter_b
+		var fa := 618.0 * (1.0 + 0.055 * drift + 0.02 * sin(TAU * 2.3 * t))
+		var fb := 952.0 * (1.0 + 0.06 * drift - 0.022 * sin(TAU * 1.7 * t))
+		var fc := 1487.0 * (1.0 + 0.05 * drift + 0.017 * sin(TAU * 3.1 * t))
+		phase_a += TAU * fa / float(RATE)
+		phase_b += TAU * fb / float(RATE)
+		phase_c += TAU * fc / float(RATE)
+		var squeal_a := (sin(phase_a) * 0.42 + sin(phase_b) * 0.26 + sin(phase_c) * 0.14) * front
+		var squeal_b := (sin(phase_a * 1.008 + 1.7) * 0.18 + sin(phase_c * 0.994) * 0.12) * rear
+		var squeal := tanh((squeal_a + squeal_b) * 1.5) * 0.7
+		var rumble := sin(TAU * 74.0 * t) * 0.06 * (0.6 + 0.4 * absf(chatter_b))
+		out[i] = (band_hi * 0.46 + band_mid * 0.26 + squeal + grit * 0.10) * 0.78 + rumble
+	return _to_wav(RATE, _loopify(out, fade), true)
+
+## Launch chirp: the same inharmonic squeal with a fast attack, a hard choke and a
+## rough tail instead of one clean tone.
 func _tyre_burst() -> AudioStreamWAV:
-	var frames := int(RATE * 0.65)
+	var frames := int(RATE * 0.85)
 	var out := PackedFloat32Array()
 	out.resize(frames)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4471
-	var phase := 0.0
-	var lp := 0.0
+	var f_hi := 2.0 * sin(PI * 1500.0 / float(RATE))
+	var q_hi := 1.0 / 1.1
+	var low_hi := 0.0
+	var band_hi := 0.0
+	var phase_a := 0.0
+	var phase_b := 0.0
+	var chatter := 0.0
 	for i in frames:
 		var t := float(i) / float(RATE)
-		var k := clampf(t / 0.65, 0.0, 1.0)
-		var freq := lerpf(620.0, 395.0, k)
-		phase += TAU * freq / float(RATE)
-		var env := clampf(t / 0.02, 0.0, 1.0) * exp(-t * 3.6)
-		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.5)
-		var wob := 0.75 + 0.25 * sin(TAU * 11.0 * t)
-		var tone := sin(phase) * 0.42 + sin(phase * 1.5) * 0.18 + sin(phase * 2.0) * 0.1
-		out[i] = (tone * wob + lp * 0.2) * env * 0.85
+		var k := clampf(t / 0.85, 0.0, 1.0)
+		var input := rng.randf_range(-1.0, 1.0)
+		low_hi += f_hi * band_hi
+		var high_hi := input - low_hi - q_hi * band_hi
+		band_hi += f_hi * high_hi
+		chatter = lerpf(chatter, input, 0.24)
+		var fa := lerpf(980.0, 560.0, sqrt(k))
+		var fb := lerpf(1520.0, 860.0, sqrt(k))
+		phase_a += TAU * fa / float(RATE)
+		phase_b += TAU * fb / float(RATE)
+		var env := clampf(t / 0.012, 0.0, 1.0) * exp(-t * 3.6)
+		var squeal := tanh((sin(phase_a) * 0.4 + sin(phase_b) * 0.2) * (1.4 + 0.8 * absf(chatter)))
+		out[i] = (band_hi * 0.55 + squeal * 0.85) * (0.75 + 0.45 * absf(chatter)) * env
 	return _to_wav(RATE, out, false)
 
 ## Loop while the brake holds the car at the line: loaded engine pulses plus a
