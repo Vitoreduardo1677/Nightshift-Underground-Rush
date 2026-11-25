@@ -1,7 +1,7 @@
 extends Node2D
 ## Tyre trails on the isometric ground plane: a bounded ring of flat rubber marks.
 
-const MAX_MARKS := 420
+const MAX_MARKS := 640
 
 var _marks: Array = []
 var _head := 0
@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 	var alive: Array = []
 	for m in _marks:
 		var v: Dictionary = m
-		v["a"] = float(v["a"]) - 0.012
+		v["a"] = float(v["a"]) - 0.009
 		if float(v["a"]) > 0.02:
 			alive.append(v)
 	_marks = alive
@@ -55,7 +55,7 @@ func _draw() -> void:
 		var v: Dictionary = m
 		var quad: PackedVector2Array = v["q"]
 		var alpha: float = clampf(float(v["a"]), 0.0, 1.0)
-		var tint := Color(0.055, 0.06, 0.07, alpha * 0.55)
+		var tint := Color(0.038, 0.042, 0.05, alpha * 0.82)
 		var base := pts.size()
 		for p in quad:
 			pts.append(p)
