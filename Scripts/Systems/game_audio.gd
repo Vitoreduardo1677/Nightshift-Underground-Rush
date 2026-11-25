@@ -111,10 +111,12 @@ func _process(delta: float) -> void:
 	var v_long := absf(vehicle.velocity.dot(Vector2.RIGHT.rotated(rot)))
 	var lat_g := yaw_rate * speed
 	var slip_angle := atan2(vehicle.slip, maxf(v_long, 0.5))
-	var slide := clampf((vehicle.slip - 0.6) / 5.0, 0.0, 1.0)
-	slide = maxf(slide, clampf((slip_angle - 0.04) / 0.26, 0.0, 1.0))
+	# Walking-pace manoeuvres scrub silently: the tyres only talk once they are loaded.
+	var load := clampf((speed - 4.0) / 14.0, 0.0, 1.0)
+	var slide := clampf((vehicle.slip - 0.6) / 5.0, 0.0, 1.0) * load
+	slide = maxf(slide, clampf((slip_angle - 0.04) / 0.26, 0.0, 1.0) * load)
 	# Cornering load: any hard turn at speed scrubs the tyres, handbrake or not.
-	slide = maxf(slide, clampf((lat_g - 7.0) / 12.0, 0.0, 1.0) * 0.85)
+	slide = maxf(slide, clampf((lat_g - 7.0) / 12.0, 0.0, 1.0) * 0.85 * load)
 	var brake := clampf((vehicle.brake_input - 0.18) / 0.82, 0.0, 1.0) * speed_k
 	var target := maxf(slide, brake * 0.9)
 	if vehicle.handbrake and speed_k > 0.15:
