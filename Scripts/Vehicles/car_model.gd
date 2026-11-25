@@ -8,6 +8,7 @@ class Face:
 	var pts: PackedVector3Array = PackedVector3Array()
 	var color: Color = Color.WHITE
 	var normal: Vector3 = Vector3.UP
+	var centre: Vector3 = Vector3.ZERO
 	var emissive := false
 	var head := false
 	var tail := false
@@ -118,7 +119,7 @@ static func _add_box(faces: Array, centre: Vector3, size: Vector3, color: Color)
 	_add_quad(faces, [p[0], p[1], p[2], p[3]], color.lightened(0.1))
 
 static func _wheel(faces: Array, centre: Vector3, radius: float, width: float, tyre: Color, rim: Color, steerable: bool) -> void:
-	var sides := 8
+	var sides := 4
 	var ring: Array = []
 	for i in sides:
 		var a := TAU * float(i) / float(sides)
@@ -166,5 +167,6 @@ static func _add_face(faces: Array, pts: Array, color: Color) -> Face:
 	f.pts = packed
 	f.color = color
 	f.normal = normal
+	f.centre = centroid
 	faces.append(f)
 	return f

@@ -23,6 +23,7 @@ var _hint: Label
 var _toast_label: Label
 var _toast_time := 0.0
 var _nitro_title: Label
+var _launch: Label
 var _drift_label: Label
 var _drift_popup: Label
 var _objective: Label
@@ -31,6 +32,18 @@ var _bust_label: Label
 var _minimap: Minimap
 var _last_drift_total := -1
 var _popup_time := 0.0
+var _last_speed := -1
+var _last_gear := ""
+var _last_heat := -1
+var _last_chain := -1
+var _speed_hot := false
+var _bust_shown := false
+
+## Name of the neighbourhood the player is in; the city is endless, so it changes.
+func set_district(text: String) -> void:
+	district = text
+	if _district != null:
+		_district.text = text
 
 func _ready() -> void:
 	layer = 6
@@ -58,13 +71,14 @@ func _build_labels() -> void:
 	_rep = _label("REP 0", 17, DIM)
 	_district = _label(district, 16, DIM)
 	_nitro_title = _label("NITRO", 12, DIM)
+	_launch = _label("", 13, DIM)
 	_drift_label = _label("", 22, Color("58c2ff"))
 	_drift_popup = _label("", 26, Color("ffd166"))
 	_objective = _label("", 17, Color("ffd166"))
 	_heat = _label("", 16, RED)
 	_bust_label = _label("PRENDENDO", 15, RED)
 	_bust_label.visible = false
-	_hint = _label("W ACELERAR    S FREAR    A / D VIRAR    ESPACO FREIO DE MAO    SHIFT NITRO    H FAROIS    E INTERAGIR    ESC PAUSA", 11, Color(0.78, 0.83, 0.92, 0.62))
+	_hint = _label("W ACELERAR    S FREAR    A / D VIRAR    ESPACO FREIO DE MAO    SHIFT NITRO    S+W LAUNCH    H FAROIS    E INTERAGIR    ESC PAUSA", 11, Color(0.78, 0.83, 0.92, 0.62))
 	_toast_label = _label("", 20, RED)
 	_toast_label.modulate.a = 0.0
 
@@ -88,6 +102,7 @@ func _layout() -> void:
 	_place(_unit, Rect2(c.x - 60.0, c.y + 18.0, 120.0, 18.0))
 	_place(_gear, Rect2(c.x - 60.0, c.y + 40.0, 120.0, 28.0))
 	_place(_nitro_title, Rect2(44.0, vs.y - 78.0, 120.0, 18.0))
+	_place(_launch, Rect2(44.0, vs.y - 118.0, 258.0, 18.0))
 	_place(_money, Rect2(40.0, 24.0, 320.0, 34.0))
 	_place(_rep, Rect2(40.0, 58.0, 320.0, 24.0))
 	_place(_district, Rect2(vs.x - 380.0, 24.0, 340.0, 24.0))
@@ -101,6 +116,7 @@ func _layout() -> void:
 	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_rep.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_nitro_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_launch.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_district.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_heat.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -118,10 +134,21 @@ func _process(delta: float) -> void:
 	_minimap.races = races
 	_minimap.missions = missions
 	_minimap.police = police
-	_speed.text = str(int(round(vehicle.speed_kmh())))
-	_speed.add_theme_color_override("font_color", RED if vehicle.speed_ratio() > 0.86 else INK)
+	var speed_value := int(round(vehicle.speed_kmh()))
+	if speed_value != _last_speed:
+		_last_speed = speed_value
+		_speed.text = str(speed_value)
+	# Theme overrides restyle and re-shape the label, so only touch them on change.
+	var hot := vehicle.speed_ratio() > 0.86
+	if hot != _speed_hot:
+		_speed_hot = hot
+		_speed.add_theme_color_override("font_color", RED if hot else INK)
+	_update_launch()
 	var g := vehicle.gear_number()
-	_gear.text = "R" if g == 0 and vehicle.velocity.dot(Vector2.RIGHT.rotated(vehicle.rotation)) < -0.5 else ("N" if g == 0 else str(g))
+	var gear_text := "R" if g == 0 and vehicle.velocity.dot(Vector2.RIGHT.rotated(vehicle.rotation)) < -0.5 else ("N" if g == 0 else str(g))
+	if gear_text != _last_gear:
+		_last_gear = gear_text
+		_gear.text = gear_text
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		_toast_label.modulate.a = clampf(_toast_time, 0.0, 1.0)
@@ -129,12 +156,31 @@ func _process(delta: float) -> void:
 			_toast_label.text = ""
 	_update_drift(delta)
 	var level := police.wanted if police != null and is_instance_valid(police) else 0
+	if level != _last_heat:
+		_last_heat = level
+		_heat.text = ("PROCURADO  " + "#".repeat(level) + "-".repeat(5 - level)) if level > 0 else ""
 	if level > 0:
-		_heat.text = "PROCURADO  " + "#".repeat(level) + "-".repeat(5 - level)
 		_heat.modulate.a = 0.65 + 0.35 * absf(sin(Time.get_ticks_msec() / 220.0))
-	else:
-		_heat.text = ""
-	_bust_label.visible = police != null and is_instance_valid(police) and police.bust_progress > 0.01
+	var bust := police != null and is_instance_valid(police) and police.bust_progress > 0.01
+	if bust != _bust_shown:
+		_bust_shown = bust
+		_bust_label.visible = bust
+
+func _update_launch() -> void:
+	var text := "LAUNCH   SEGURE S+W"
+	var tint := DIM
+	if vehicle.launch_timer > 0.0:
+		text = "LAUNCH!"
+		tint = Color("d9b6ff")
+	elif vehicle.launch_armed:
+		text = "LAUNCH PRONTO   SOLTE O FREIO"
+		tint = Color("4dffb0")
+	elif vehicle.launch_charge > 0.02:
+		text = "CARREGANDO  %d%%" % int(vehicle.launch_charge * 100.0)
+		tint = Color("ffb01a")
+	if _launch.text != text:
+		_launch.text = text
+		_launch.add_theme_color_override("font_color", tint)
 
 func set_objective(text: String) -> void:
 	if _objective != null:
@@ -145,9 +191,12 @@ func _update_drift(delta: float) -> void:
 		return
 	var current := drift.chain_score()
 	if current > 0:
-		_drift_label.text = "DRIFT %s   x%.1f" % [_group(current), drift.multiplier]
+		if current != _last_chain:
+			_last_chain = current
+			_drift_label.text = "DRIFT %s   x%.1f" % [_group(current), drift.multiplier]
 		_drift_label.modulate.a = 1.0
 	else:
+		_last_chain = 0
 		_drift_label.modulate.a = maxf(0.0, _drift_label.modulate.a - delta * 1.6)
 		if _drift_label.modulate.a <= 0.0:
 			_drift_label.text = ""

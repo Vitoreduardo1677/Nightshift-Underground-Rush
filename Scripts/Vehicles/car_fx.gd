@@ -102,6 +102,8 @@ func _build() -> void:
 func _process(_delta: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
+	if not is_visible_in_tree():
+		return
 	var heading := vehicle.rotation
 	var back := IsoSpace.screen_dir(-Vector2.RIGHT.rotated(heading))
 	var back_angle := back.angle()
@@ -120,6 +122,7 @@ func _process(_delta: float) -> void:
 		node.rotation = back_angle
 		node.position = _screen_offset(Vector3(-float(item["half"]) - 0.18, 0.48, side * half_w * 0.62), heading)
 		node.emitting = vehicle.boosting
+		node.visible = vehicle.boosting
 		if vehicle.boosting:
 			node.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 26.0)
 
@@ -129,6 +132,7 @@ func _process(_delta: float) -> void:
 		core.position = _screen_offset(Vector3(-float(_spec.length) * 0.5 - 0.2, 0.44, side_c * half_w * 0.62), heading)
 		core.scale = Vector2.ONE * (0.09 + 0.018 * sin(Time.get_ticks_msec() / 24.0))
 		core.modulate.a = 0.95 if vehicle.boosting else 0.0
+		core.visible = vehicle.boosting
 
 	for item in _smoke:
 		var node2: CPUParticles2D = item["node"]
@@ -136,6 +140,7 @@ func _process(_delta: float) -> void:
 		node2.position = _screen_offset(Vector3(-_spec.length * 0.32, 0.1, side2 * half_w * 0.42), heading)
 		var sliding := slip > 2.6 and moving > 4.0
 		node2.emitting = sliding
+		node2.visible = sliding
 
 	for item in _halos:
 		var halo: Sprite2D = item["node"]
@@ -148,10 +153,12 @@ func _process(_delta: float) -> void:
 		_trail.position = _screen_offset(Vector3(-_spec.length * 0.52, 0.34, 0.0), heading)
 		_trail.rotation = back_angle
 		_trail.emitting = vehicle.boosting
+		_trail.visible = vehicle.boosting
 	if _burst_glow != null:
 		_burst_glow.position = _screen_offset(Vector3(-_spec.length * 0.5, 0.42, 0.0), heading)
 		_burst_glow.scale = Vector2.ONE * (0.22 + 0.18 * _burst)
 		_burst_glow.modulate.a = _burst * 0.55
+		_burst_glow.visible = _burst > 0.02
 
 func _screen_offset(local: Vector3, heading: float) -> Vector2:
 	return IsoSpace.to_screen(IsoSpace.local_to_world(local, heading))

@@ -1,6 +1,6 @@
 class_name Mission
 extends RefCounted
-## One open-world mission. Built from Data/missions.json so new missions are data.
+## One open-world mission. Built from Data/missions.json or generated per city cell.
 
 var id := ""
 var mission_name := ""
@@ -17,6 +17,9 @@ var reward_money := 500
 var reward_rep := 25
 var required_rep := 0
 var color := Color("2f6bff")
+var generated := false
+var chunk_key := Vector2i.ZERO
+var route: Array = []
 
 static func from_dict(d: Dictionary) -> Mission:
 	var m := Mission.new()

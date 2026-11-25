@@ -3,10 +3,15 @@ extends Node2D
 
 var vehicle: Vehicle
 var _time := 0.0
+var _drawing := false
 
 func _process(delta: float) -> void:
 	_time += delta
-	queue_redraw()
+	# Only redraw while the effect can actually be seen.
+	var active := vehicle != null and is_instance_valid(vehicle) and (vehicle.boosting or vehicle.speed_ratio() > 0.62)
+	if active or _drawing:
+		_drawing = active
+		queue_redraw()
 
 func _draw() -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
@@ -19,6 +24,10 @@ func _draw() -> void:
 		intensity = maxf(intensity, 0.95)
 	if intensity < 0.03:
 		return
+	# One multiline command for the 30 streaks: a separate `draw_line` per streak was
+	# a draw call per streak, every frame, exactly when the frame is already busy.
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
 	for i in 30:
 		var a := TAU * float(i) / 30.0 + 0.11
 		var t := fmod(_time * 1.35 + float(i) * 0.137, 1.0)
@@ -29,4 +38,9 @@ func _draw() -> void:
 		var tint := Color(1.0, 0.95, 0.9, alpha)
 		if vehicle.boosting:
 			tint = Color(0.6, 0.84, 1.0, alpha * 1.2)
-		draw_line(c + dir * r0, c + dir * (r0 + length), tint, 2.0, true)
+		pts.append(c + dir * r0)
+		pts.append(c + dir * (r0 + length))
+		cols.append(tint)
+	if pts.is_empty():
+		return
+	draw_multiline_colors(pts, cols, 2.0)

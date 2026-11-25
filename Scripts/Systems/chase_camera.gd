@@ -28,6 +28,15 @@ func set_target(v: Vehicle) -> void:
 		v.crashed.connect(_on_crash)
 	_placed = false
 
+## Puts the camera straight on the target. Used when the car spawns, so the very
+## first drawn frame is already framed on it instead of waiting for `_process`.
+func snap() -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	position = IsoSpace.from_plan(target.position) + Vector2(0.0, -vertical_bias)
+	zoom = Vector2(zoom_idle, zoom_idle)
+	_placed = true
+
 func _on_crash(strength: float) -> void:
 	_shake = maxf(_shake, strength * 18.0)
 

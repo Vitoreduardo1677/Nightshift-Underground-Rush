@@ -7,6 +7,9 @@ signal crashed(strength: float)
 signal nitro_changed(ratio: float)
 signal hit_vehicle(other: Node, strength: float)
 
+const LAUNCH_CHARGE := 1.6
+const LAUNCH_TIME := 1.1
+
 @export var spec: VehicleSpec
 @export var player_controlled := false
 
@@ -29,10 +32,29 @@ var _crash_cd := 0.0
 var _bump_cd := 0.0
 var _nitro_reported := 1.0
 
+var mass := 1200.0
+var launch_charge := 0.0
+var launch_armed := false
+var launch_timer := 0.0
+var launch_hold := false
+var wheelspin := 0.0
+var air_height := 0.0
+var airborne := false
+var bump_hits := 0
+var ramp_hits := 0
+
+var _air_vel := 0.0
+var _launch_boost := 0.0
+var _ramp_cd := 0.0
+var _base_mask := 3
+var _contact_frame := -1
+
 func _ready() -> void:
 	if spec == null:
 		spec = VehicleSpec.new()
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	mass = maxf(spec.length * spec.width * 150.0, 700.0)
+	_base_mask = collision_mask
 	var shape_node := get_node_or_null("Shape") as CollisionShape2D
 	if shape_node == null:
 		shape_node = CollisionShape2D.new()
@@ -71,7 +93,7 @@ func _exit_tree() -> void:
 	if ground_fx != null and is_instance_valid(ground_fx):
 		ground_fx.queue_free()
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if player_controlled:
 		_read_input()
 	var want := 1.0 if headlights_on else 0.0
@@ -81,6 +103,8 @@ func _process(delta: float) -> void:
 func _physics(delta: float) -> void:
 	_crash_cd = maxf(0.0, _crash_cd - delta)
 	_bump_cd = maxf(0.0, _bump_cd - delta)
+	_ramp_cd = maxf(0.0, _ramp_cd - delta)
+	_update_air(delta)
 
 	var fwd_old := Vector2.RIGHT.rotated(rotation)
 	var speed_abs := absf(velocity.dot(fwd_old))
@@ -111,14 +135,18 @@ func _physics(delta: float) -> void:
 	var v_long := velocity.dot(fwd)
 	var v_lat := velocity.dot(right)
 
+	_update_launch(delta, speed_abs)
+
 	# --- engine
 	var max_speed := spec.max_speed * (1.0 + spec.nitro_speed_bonus if boosting else 1.0)
 	var engine := spec.accel * (spec.nitro_accel_mult if boosting else 1.0)
-	if throttle > 0.01 and v_long < max_speed:
+	if launch_timer > 0.0:
+		engine *= 1.0 + 0.9 * _launch_boost
+	if throttle > 0.01 and v_long < max_speed and not launch_hold:
 		v_long = minf(max_speed, v_long + engine * throttle * delta)
 
 	# --- brake / reverse
-	if brake_input > 0.01:
+	if brake_input > 0.01 and not launch_hold:
 		if v_long > 0.35:
 			v_long = maxf(0.0, v_long - spec.brake_force * brake_input * delta)
 		else:
@@ -151,43 +179,149 @@ func _physics(delta: float) -> void:
 			v_long = cos(clamped) * planar
 			v_lat = sin(clamped) * planar
 	slip = absf(v_lat)
+	if wheelspin > 0.04 and speed_abs < 18.0:
+		slip = maxf(slip, wheelspin * 6.5)
 
 	velocity = fwd * v_long + right * v_lat
 
 	var pre := velocity
 	move_and_slide()
-	if get_slide_collision_count() > 0:
-		var worst_into := 0.0
-		var worst_n := Vector2.ZERO
-		var hit_car: Vehicle = null
-		var car_into := 0.0
-		for i in get_slide_collision_count():
-			var col := get_slide_collision(i)
-			if col == null:
-				continue
-			var normal := col.get_normal()
-			var into := -pre.dot(normal)
-			var collider := col.get_collider()
-			if collider is Vehicle and into > car_into:
+	var count := get_slide_collision_count()
+	if count == 0:
+		return
+	var worst_into := 0.0
+	var worst_n := Vector2.ZERO
+	var car_into := 0.0
+	var hit_car: Vehicle = null
+	for i in count:
+		var col := get_slide_collision(i)
+		if col == null:
+			continue
+		var normal := col.get_normal()
+		var into := -pre.dot(normal)
+		var collider := col.get_collider()
+		if collider is Vehicle and is_instance_valid(collider):
+			var other := collider as Vehicle
+			_bounce_off_car(other, normal, into)
+			if into > car_into:
 				car_into = into
-				hit_car = collider as Vehicle
-			if into > worst_into:
-				worst_into = into
-				worst_n = normal
-		if hit_car != null and _bump_cd <= 0.0 and car_into > 1.0:
-			_bump_cd = 0.35
-			hit_vehicle.emit(hit_car, clampf(car_into / 20.0, 0.2, 1.0))
-		if worst_into > 2.0:
-			var head := clampf(worst_into / maxf(pre.length(), 0.001), 0.0, 1.0)
-			if hit_car != null:
-				velocity *= lerpf(0.94, 0.68, head)
-				velocity += worst_n * minf(worst_into * 0.08, 1.6)
-			else:
-				velocity *= lerpf(0.97, 0.45, head)
-				velocity += worst_n * minf(worst_into * 0.18, 4.0)
-			if worst_into > 6.0 and _crash_cd <= 0.0:
-				_crash_cd = 0.35
-				crashed.emit(clampf(worst_into / 24.0, 0.2, 1.0))
+				hit_car = other
+		elif into > worst_into:
+			worst_into = into
+			worst_n = normal
+	if hit_car != null and car_into > 0.6:
+		if _bump_cd <= 0.0:
+			_bump_cd = 0.22
+			hit_vehicle.emit(hit_car, clampf(car_into / 18.0, 0.15, 1.0))
+		if car_into > 7.0 and _crash_cd <= 0.0:
+			_crash_cd = 0.3
+			crashed.emit(clampf(car_into / 22.0, 0.2, 1.0))
+	if worst_into > 2.0:
+		var head := clampf(worst_into / maxf(pre.length(), 0.001), 0.0, 1.0)
+		velocity *= lerpf(0.97, 0.45, head)
+		velocity += worst_n * minf(worst_into * 0.18, 4.0)
+		if worst_into > 6.0 and _crash_cd <= 0.0:
+			_crash_cd = 0.35
+			crashed.emit(clampf(worst_into / 24.0, 0.2, 1.0))
+
+## Live car-to-car contact: the momentum of both bodies is exchanged along the
+## contact normal, so a hit shoves the other car instead of just slowing this one.
+func _bounce_off_car(other: Vehicle, normal: Vector2, into: float) -> void:
+	if into <= 0.0:
+		return
+	# A contact is only resolved once per physics frame, whichever car reports it
+	# first, so a parked player is still shoved by a car that drives into it.
+	var frame := Engine.get_physics_frames()
+	if _contact_frame == frame or other._contact_frame == frame:
+		return
+	_contact_frame = frame
+	other._contact_frame = frame
+	var rel := velocity - other.velocity
+	var vn := rel.dot(normal)
+	if vn >= 0.0:
+		return
+	var inv_a := 1.0 / maxf(mass, 1.0)
+	var inv_b := 1.0 / maxf(other.mass, 1.0)
+	var restitution := 0.42 if into > 3.0 else 0.16
+	var impulse := -(1.0 + restitution) * vn / maxf(inv_a + inv_b, 0.00001)
+	var dv_a := minf(impulse * inv_a, 16.0)
+	var dv_b := minf(impulse * inv_b, 16.0)
+	velocity += normal * dv_a
+	other.velocity -= normal * dv_b
+	slip = maxf(slip, absf(vn) * 0.35)
+	other.slip = maxf(other.slip, absf(vn) * 0.3)
+	var offset := other.position - position
+	var side := offset.dot(Vector2.RIGHT.rotated(rotation).orthogonal())
+	var kick := clampf(absf(side) * 0.022, 0.0, 0.22) * clampf(dv_a / 12.0, 0.0, 1.0)
+	rotation += -signf(side) * kick
+	other.rotation -= -signf(side) * kick * 0.6
+	bump_hits += 1
+	var push := minf(into * 0.03, 0.25)
+	position -= normal * push * 0.5
+	other.position += normal * push * 0.5
+
+## Brake + throttle from a standstill charges the launch, releasing the brake fires
+## a short boost that only the player car has.
+func _update_launch(delta: float, speed_abs: float) -> void:
+	launch_timer = maxf(0.0, launch_timer - delta)
+	wheelspin = maxf(0.0, wheelspin - delta * 1.8)
+	if not player_controlled:
+		return
+	if input_locked:
+		launch_charge = 0.0
+		launch_armed = false
+		launch_hold = false
+		return
+	if brake_input > 0.45 and throttle > 0.45 and speed_abs < 2.4:
+		launch_hold = true
+		launch_charge = minf(1.0, launch_charge + delta / LAUNCH_CHARGE)
+		launch_armed = launch_charge >= 0.995
+		return
+	launch_hold = false
+	if launch_charge > 0.08 and brake_input < 0.25 and throttle > 0.45 and speed_abs < 6.0:
+		_launch_boost = clampf(launch_charge, 0.15, 1.0)
+		launch_timer = LAUNCH_TIME * lerpf(0.55, 1.0, _launch_boost)
+		wheelspin = 1.0
+		slip = maxf(slip, 3.5 + _launch_boost * 5.0)
+		nitro = minf(1.0, nitro + 0.05)
+		launch_charge = 0.0
+		launch_armed = false
+	else:
+		launch_charge = maxf(0.0, launch_charge - delta * 1.8)
+	if launch_charge <= 0.0:
+		launch_armed = false
+
+## Called by a ramp trigger: the car hops, loses ground contact for a moment and
+## lands with a small suspension hit.
+func hit_ramp() -> void:
+	if airborne or _ramp_cd > 0.0:
+		return
+	var speed := velocity.length()
+	_air_vel = 6.2 + minf(speed * 0.075, 4.8)
+	air_height = 0.02
+	airborne = true
+	collision_mask = 0
+	ramp_hits += 1
+
+func _update_air(delta: float) -> void:
+	if not airborne:
+		return
+	_air_vel -= 21.0 * delta
+	air_height += _air_vel * delta
+	if air_height > 0.0:
+		return
+	air_height = 0.0
+	airborne = false
+	collision_mask = _base_mask
+	_ramp_cd = 0.7
+	var impact := absf(_air_vel)
+	_air_vel = 0.0
+	velocity *= 0.965
+	if impact > 5.0:
+		slip = maxf(slip, impact * 0.7)
+	if impact > 9.0 and _crash_cd <= 0.0:
+		_crash_cd = 0.3
+		crashed.emit(clampf(impact / 16.0, 0.15, 0.5))
 
 func _read_input() -> void:
 	if input_locked:
@@ -226,3 +360,43 @@ func gear_number() -> int:
 	if absf(forward_speed) < 0.3:
 		return 0 if throttle <= 0.0 and brake_input <= 0.0 else 1
 	return clampi(1 + int(speed_ratio() * 5.99), 1, 6)
+
+## Live numbers for the HUD, the tests and for tuning.
+func state_report() -> Dictionary:
+	return {
+		"speed_kmh": speed_kmh(),
+		"ratio": speed_ratio(),
+		"throttle": throttle,
+		"brake": brake_input,
+		"launch_charge": launch_charge,
+		"launch_armed": launch_armed,
+		"launch_hold": launch_hold,
+		"launch_timer": launch_timer,
+		"air_height": air_height,
+		"airborne": airborne,
+		"wheelspin": wheelspin,
+		"slip": slip,
+		"bump_hits": bump_hits,
+		"ramp_hits": ramp_hits,
+		"mass": mass,
+	}
+
+## Engine speed 0..1 for the tachometer and the engine sound. It climbs inside each
+## gear and drops on a shift, exactly like the needle sweep the player sees.
+func rpm_ratio() -> float:
+	var forward := velocity.dot(Vector2.RIGHT.rotated(rotation))
+	if forward < -0.6:
+		return clampf(0.18 + absf(forward) / maxf(spec.reverse_max_speed, 1.0) * 0.42, 0.1, 0.62)
+	var gear := gear_number()
+	if gear <= 0:
+		return clampf(0.08 + throttle * 0.1 + launch_charge * 0.4, 0.0, 0.95)
+	var span := 1.0 / 6.0
+	var rel := clampf((speed_ratio() - float(gear - 1) * span) / span, 0.0, 1.0)
+	var out := 0.2 + rel * 0.8
+	if wheelspin > 0.2:
+		out = maxf(out, 0.72 + wheelspin * 0.28)
+	if launch_timer > 0.0:
+		out = maxf(out, 0.85)
+	if boosting:
+		out = maxf(out, 0.9)
+	return clampf(out, 0.0, 1.0)

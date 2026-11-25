@@ -4,6 +4,7 @@ extends RefCounted
 
 static var _glow: GradientTexture2D
 static var _vignette: GradientTexture2D
+static var _ring: ImageTexture
 
 static func glow() -> GradientTexture2D:
 	if _glow == null:
@@ -45,3 +46,20 @@ static func light_sprite(color: Color, radius: float) -> Sprite2D:
 	var k := radius * 2.0 / 128.0
 	s.scale = Vector2(k, k)
 	return s
+
+## Thin white ring used by the batched mission markers. Drawing it as one sprite
+## replaces dozens of arc segments per marker with a single quad.
+static func marker_ring() -> ImageTexture:
+	if _ring == null:
+		var size := 128
+		var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+		img.fill(Color(1, 1, 1, 0))
+		var centre := float(size) * 0.5
+		for y in size:
+			for x in size:
+				var d := Vector2(float(x) + 0.5, float(y) + 0.5).distance_to(Vector2(centre, centre))
+				var a := clampf(1.0 - absf(d - 60.0) / 1.6, 0.0, 1.0)
+				if a > 0.0:
+					img.set_pixel(x, y, Color(1, 1, 1, a))
+		_ring = ImageTexture.create_from_image(img)
+	return _ring

@@ -27,6 +27,15 @@ func stop() -> void:
 		vehicle.brake_input = 1.0
 	set_process(false)
 
+## Swap the driven loop, used when traffic is relocated near the player.
+func retarget(points: Array) -> void:
+	route = points
+	index = 1 if route.size() > 1 else 0
+	finished = false
+	_stuck = 0.0
+	_reverse = 0.0
+	set_process(true)
+
 func _process(delta: float) -> void:
 	if finished:
 		return

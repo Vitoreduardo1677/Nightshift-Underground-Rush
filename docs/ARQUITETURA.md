@@ -28,7 +28,7 @@ A projecao ortografica isometrica esta centralizada em `Scripts/Systems/iso_spac
 - Look-ahead na direcao da velocidade, com o carro abaixo do centro.
 - Zoom adaptativo: `zoom_idle = 0.94` parado, `zoom_fast = 0.76` na velocidade maxima.
 - Shake em colisao e tremor leve em derrapagem.
-- Limites derivados dos cantos do mapa projetados.
+- Sem limites: a cidade e infinita e a camera acompanha o carro para sempre.
 - Igual em exploracao, corrida e perseguicao.
 
 ## 3. Direcao visual e luz
@@ -38,8 +38,8 @@ A projecao ortografica isometrica esta centralizada em `Scripts/Systems/iso_spac
 
 - Sol, direcao de sombra (alongada 1.55x), luz de fachada/telhado, vidro das janelas,
   chance de janela acesa, intensidade de postes/neon, tint da tela e nivel dos farois.
-- `ground_painter.gd`: asfalto diurno, calcadas, guias, faixas de pedestre, rodovias,
-  agua, desgaste e sombras de predios (convex hull desenhado sob a arte da rua).
+- `chunk_ground.gd`: asfalto, calcadas, guias, faixas de pedestre, cruzamentos,
+  desgaste e sombras dos predios da quadra, tudo em um MultiMesh (1 draw call).
 - `iso_building.gd`: fachadas diurnas por estilo (residencial, industrial, porto,
   centro, garagem) com janelas, faixas de vidro e telhados variados.
 - Farois: halo no sprite + cone no chao (`car_ground_fx.gd`) com intensidade
@@ -59,10 +59,21 @@ Cada passo decompoe a velocidade em longitudinal/lateral:
    A autoridade usa a velocidade planar total, entao o carro ainda vira durante a derrapagem.
 6. Freio de mao: +60% de giro, aderencia lateral muito baixa e teto de 58 graus;
    contra-esterco recupera aderencia. Sem freio de mao o teto e 22 graus.
-7. Recomposicao da velocidade e `move_and_slide`; colisao proporcional + sinal `crashed`.
+7. Launch control (so no carro do jogador): freio + acelerador parado enchem
+   `launch_charge` em 1,6 s; soltar o freio dispara `launch_timer` (ate 1,1 s de
+   motor a 190%) com fumaca de pneu (`wheelspin`) e um pouco de nitro.
+8. Rampa (`hit_ramp`): arco de altura proprio por ~0,6 s, mascara de colisao
+   desligada no ar, sombra encolhendo e pouso com perda de aderencia; recarga de 0,7 s.
+9. Recomposicao da velocidade e `move_and_slide`; parede usa resposta proporcional
+   ao impacto + sinal `crashed`.
 
 Todos os carros usam a camada 2 e colidem com o mundo e entre si (`collision_mask = 3`).
-A resposta entre carros e suave (empurrao curto) e emite `hit_vehicle`, usado pela policia.
+A colisao carro-a-carro e resolvida ao vivo (`_bounce_off_car`): impulso pela massa
+(`length * width * 150`) e pela velocidade relativa no normal, restituicao 0,42 em
+batidas fortes e 0,16 em encostos, separacao posicional curta e um giro extra quando
+o toque e fora do centro. Cada par resolve o contato uma vez por frame fisico, entao
+um NPC que bate no carro parado tambem o empurra. O sinal `hit_vehicle` continua
+disparando para a policia e para os efeitos.
 
 Sistemas acoplados:
 
@@ -77,15 +88,25 @@ Sistemas acoplados:
 
 ## 5. Mundo e mapa modular
 
-`Data/world_nightcity.json` descreve avenidas (7 x 7, passo 120 m), limites (420 m),
-largura de rua, agua, spawn e 36 quarteiroes com estilo.
+O mapa e uma grade infinita de quadras de 120 m (`CityChunks`). Uma quadra e
+construida apenas pelas suas coordenadas, entao voltar a um lugar mostra o mesmo
+mundo. `Data/world_nightcity.json` guarda somente o spawn e o nome do distrito.
 
-- `city_builder.gd` constroi em duas passadas: plano (ruas/sombras) e objetos.
+- `city_chunks.gd` gera a quadra (chao, predios, postes, arvores e colisoes) e
+  mantem 25 quadras carregadas em raio de 2 chunks, com 1 quadra nova por frame.
+- `chunk_ground.gd` desenha o chao e as sombras da quadra em um unico MultiMesh.
 - Estilos: `residential`, `commercial`, `downtown`, `industrial`, `port`, `park`,
   `plaza`. Cada um tem paleta, altura e props proprios.
-- Postes so em meio de quadra e cruzamentos; apagados de dia.
-- `world._process` esconde a cada 0.2 s os filhos de `Objects` fora da vista (+420 px).
-- `traffic_manager.gd`: quatro carros civis em loop pela malha, com o mesmo
+- Postes nos cantos de cada quadra; apagados de dia.
+- Recursos de rua por celula (deterministicos, nunca na area de largada): `rotary`
+  (ilha redonda com colisao), `bridge` (canal com deck leste-oeste e guarda-corpo),
+  `ramp` (Area2D que chama `hit_ramp`) e `curve` (avenida em quarto de circulo
+  ligando a avenida oeste a avenida sul, com predios nos tres cantos livres).
+- `ground_feature.gd` desenha rotatoria, rampa e curva em poucos draw calls, dentro
+  da camada de chao da celula.
+- `world._process` esconde a cada 0.2 s os filhos de `Objects` fora da vista (+800 px).
+- `city_chunks._cull_grounds` esconde o chao das quadras fora da camera.
+- `traffic_manager.gd`: quatro carros civis em loop perto do jogador, com o mesmo
   `AiDriver` das corridas e velocidade reduzida.
 - O mesmo build roda no editor (`@tool`) sem owner, entao a cena 2D mostra a cidade.
 
@@ -121,6 +142,12 @@ Corridas atuais: circuito de 2 voltas, sprint ao porto, arrancada e contra o rel
 Categorias implementadas: entrega, velocidade sustentada, drift, fuga policial e
 exploracao. Missoes concluidas ficam esmaecidas e nao reaparecem.
 
+Missoes geradas: `_make_generated` cria ate 9 jobs por vez nos aneis de celulas ao
+redor do carro (semente por coordenada, entao o mesmo canto sempre oferece o mesmo
+job), descarta os que ficaram a mais de 5 chunks e ignora os ja concluidos. Cada job
+nasce em uma esquina e recebe uma rota em L pelas avenidas (`_street_route`); o
+minimapa desenha essa rota tracejada (`map_route`) na cor da missao (`route_tint`).
+
 ## 8. Policia
 
 `Scripts/Police/`:
@@ -141,7 +168,13 @@ exploracao. Missoes concluidas ficam esmaecidas e nao reaparecem.
 
 - `hud.gd` + `hud_painter.gd`: velocimetro, marcha, nitro, dinheiro, reputacao,
   objetivo ativo, nivel de procurado, barra de prisao, drift e dicas de controle.
-- `minimap.gd`: ruas, agua, jogador com rumo, marcadores de corrida/missao e viaturas.
+  O ponteiro e uma mola subamortecida (`_advance`): acelera suave, passa um pouco do
+  valor e assenta, entao frear tambem aparece no movimento. A barra de launch
+  (ambar -> verde "PRONTO" -> roxo ao disparar) fica acima do nitro.
+- `minimap.gd` (radar): quadras pintadas por distrito e canais em agua, grade de
+  ruas, rampas (triangulo ambar), rotatorias, avenidas curvas, marcadores de missao
+  (losango), alvo pulsante, viaturas, rota tracejada da missao ativa e da corrida,
+  rumo do carro e rodape com a distancia ao objetivo.
 - `prompt_hub.gd`: prompt unico; corrida e missao pedem o texto e a mais proxima vence.
 - `race_hud.gd` cobre contagem, painel, resultados e avisos.
 
@@ -159,7 +192,7 @@ Scenes/UI/pause_menu.tscn        pausa
 ```
 Scripts/Systems/   iso_space, chase_camera, day_light, drift_scorer, game_state, skid_marks, fx_textures
 Scripts/Vehicles/  vehicle, vehicle_spec, car_model, car_visual, car_ground_fx, car_fx
-Scripts/World/     world, city_builder, ground_painter, iso_building, street_pole, street_tree
+Scripts/World/     world, city_chunks, chunk_ground, ground_feature, iso_building, street_pole, street_tree, traffic_manager
 Scripts/Races/     race_event, race_manager, ai_driver, race_gate, event_marker, race_hud
 Scripts/Missions/  mission, mission_manager, mission_marker
 Scripts/Police/    police_manager, police_chaser
@@ -168,7 +201,7 @@ Scripts/UI/        hud, hud_painter, minimap, prompt_hub, speed_fx, menus
 
 ## 11. Dados
 
-- `Data/world_nightcity.json`: ruas, quarteiroes, estilos, agua e spawn.
+- `Data/world_nightcity.json`: spawn e nome do distrito; o mapa vem do gerador.
 - `Data/vehicles/*.tres`: um `VehicleSpec` por carro (inclui policia).
 - `Data/races.json`: id, nome, categoria, largada, heading, checkpoints, voltas,
   limite de tempo, dificuldade, oponentes, recompensas e reputacao minima.
@@ -179,9 +212,13 @@ Scripts/UI/        hud, hud_painter, minimap, prompt_hub, speed_fx, menus
 
 ## 12. Otimizacao
 
-- Culling de objetos por vista a cada 0.2 s.
-- Desenho estatico cacheado em `_draw` (ruas, predios, postes).
-- Carros desenham apenas faces visiveis, ordenadas por profundidade.
+- Culling de objetos por vista a cada 0.2 s e de quadras de chao a cada 0.2 s.
+- Chao da quadra: 1 MultiMesh (asfalto, calcada, faixas, cruzamento e sombras).
+- Cada predio e um MultiMesh de quads: 1 draw call por predio.
+- O carro inteiro e um MultiMesh de triangulos, com apenas faces visiveis ordenadas.
+- Radar redesenhado a 20 Hz (o rumo do carro acompanha a direcao), com quadras e
+  marcadores em MultiMesh (1 draw call cada) e rotas em um unico `draw_multiline`
+  tracejado; medidores a 30 Hz.
 - Marcas de pneu em anel fixo; particulas limitadas (escapamento e fumaça).
 - Sem luzes dinamicas por veiculo: farois sao halo + cone desenhado.
 - `gl_compatibility`, 1280x720, vinheta/tint em CanvasLayer barato.
@@ -196,6 +233,8 @@ Scripts/UI/        hud, hud_painter, minimap, prompt_hub, speed_fx, menus
 | 4 | Corridas, checkpoints, rivais, resultados, recompensas | entregue |
 | 5 | Policia, procurado, perseguicao, fuga | entregue |
 | 6 | Missoes, economia, reputacao, save | entregue |
-| 7 | Garagem/personalizacao, trafego NPC de rua, audio, polimento | pendente |
+| 7 | Cidade infinita por chunks + otimizacao de renderizacao | entregue |
+| 8 | Ruas curvas/pontes/rampas/rotatorias, radar, missoes pelo mapa, launch control, colisao ao vivo | entregue |
+| 9 | Garagem/personalizacao, audio, polimento final | pendente |
 
 Regra do projeto: nao avancar de etapa sem validar a anterior em jogo.

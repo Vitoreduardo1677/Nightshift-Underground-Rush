@@ -11,11 +11,13 @@ const DEFAULT_CAR := "res://Data/vehicles/stalker_gt.tres"
 var ground: Node2D
 var objects: Node2D
 var physics_root: Node2D
+var chunks: CityChunks
 var camera: ChaseCamera
 var player: Vehicle
 var hud: CanvasLayer
 var drift: DriftScorer
 var speed_fx: Node2D
+var audio: GameAudio
 var races: RaceManager
 var missions: MissionManager
 var police: PoliceManager
@@ -26,6 +28,7 @@ var spawn_position := Vector2.ZERO
 var spawn_heading := 0.0
 var _pause_menu: CanvasLayer
 var _cull_timer := 0.0
+var _district_chunk := Vector2i(999999, 999999)
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
@@ -33,19 +36,27 @@ func _ready() -> void:
 		return
 	data = _read_city()
 	_build_layers()
-	var builder := CityBuilder.new()
-	builder.build(data, ground, objects, physics_root)
+	RenderingServer.set_default_clear_color(Color("3c4149"))
+	var spawn: Dictionary = data.get("spawn", {})
+	var pos: Array = spawn.get("pos", [0.0, 0.0])
+	chunks = CityChunks.new()
+	chunks.name = "CityChunks"
+	add_child(chunks)
+	chunks.setup(ground, objects, physics_root, Vector2(float(pos[0]), float(pos[1])))
 	_add_skid_layer()
 	_spawn_player()
+	chunks.attach_player(player)
 	_setup_camera()
+	chunks.attach_camera(camera)
 	_build_overlay()
 	_build_drift()
 	_build_hud()
+	_build_audio()
 
 ## The city is generated, so the same build runs in the editor to preview it there.
 ## Preview nodes have no owner, so they are never saved into the .tscn.
 func _build_editor_preview() -> void:
-	for old_name in ["Ground", "Objects", "Physics", "ChaseCamera", "ScreenFX", "HUD"]:
+	for old_name in ["Ground", "Objects", "Physics", "CityChunks", "ChaseCamera", "ScreenFX", "HUD"]:
 		var old := get_node_or_null(old_name)
 		if old != null:
 			remove_child(old)
@@ -55,12 +66,14 @@ func _build_editor_preview() -> void:
 	objects = null
 	physics_root = null
 	_build_layers()
-	var builder := CityBuilder.new()
-	builder.build(data, ground, objects, physics_root)
 	var spawn: Dictionary = data.get("spawn", {})
 	var pos: Array = spawn.get("pos", [0.0, 0.0])
 	var plan := Vector2(float(pos[0]), float(pos[1]))
 	var heading := deg_to_rad(float(spawn.get("rotation", 0.0)))
+	chunks = CityChunks.new()
+	chunks.name = "CityChunks"
+	add_child(chunks)
+	chunks.setup(ground, objects, physics_root, plan)
 	var spec := load(DEFAULT_CAR) as VehicleSpec
 	var preview := CarVisual.new()
 	preview.name = "CarPreview"
@@ -94,6 +107,10 @@ func _build_layers() -> void:
 	objects = Node2D.new()
 	objects.name = "Objects"
 	objects.y_sort_enabled = true
+	# The street layer paints its own details at z 1-4 (ramps, curves, skid marks,
+	# markers). Lifting the whole object layer above it keeps cars and buildings on
+	# top of those marks instead of letting the ground cover the car.
+	objects.z_index = 10
 	objects.add_to_group("iso_objects")
 	add_child(objects)
 
@@ -122,17 +139,6 @@ func _setup_camera() -> void:
 	add_child(camera)
 	camera.make_current()
 	camera.set_target(player)
-	var b := float(data.get("bounds", 180.0)) + 26.0
-	var min_p := Vector2(INF, INF)
-	var max_p := Vector2(-INF, -INF)
-	for c in [Vector2(-b, -b), Vector2(b, -b), Vector2(-b, b), Vector2(b, b)]:
-		var s := IsoSpace.from_plan(c)
-		min_p = Vector2(minf(min_p.x, s.x), minf(min_p.y, s.y))
-		max_p = Vector2(maxf(max_p.x, s.x), maxf(max_p.y, s.y))
-	camera.limit_left = int(min_p.x)
-	camera.limit_right = int(max_p.x)
-	camera.limit_top = int(min_p.y)
-	camera.limit_bottom = int(max_p.y)
 
 func _build_overlay() -> void:
 	var layer := CanvasLayer.new()
@@ -172,11 +178,11 @@ func _build_hud() -> void:
 	police = PoliceManager.new()
 	police.name = "PoliceManager"
 	add_child(police)
-	police.setup(player, physics_root, hud, data.get("avenues_x", []), data.get("avenues_y", []))
+	police.setup(player, physics_root, hud)
 	traffic = TrafficManager.new()
 	traffic.name = "TrafficManager"
 	add_child(traffic)
-	traffic.setup(physics_root)
+	traffic.setup(physics_root, player)
 	missions = MissionManager.new()
 	missions.name = "MissionManager"
 	add_child(missions)
@@ -200,6 +206,12 @@ func _build_drift() -> void:
 	speed_fx.name = "SpeedLines"
 	layer.add_child(speed_fx)
 
+func _build_audio() -> void:
+	audio = GameAudio.new()
+	audio.name = "Audio"
+	add_child(audio)
+	audio.setup(player)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause_menu"):
 		_set_paused(true)
@@ -210,16 +222,27 @@ func _unhandled_input(event: InputEvent) -> void:
 ## is far larger than the screen area it needs to submit.
 func _process(delta: float) -> void:
 	_cull_timer += delta
+	if player != null and is_instance_valid(player) and hud != null and chunks != null:
+		var here := CityChunks.chunk_of(player.position)
+		if here != _district_chunk:
+			_district_chunk = here
+			hud.set_district(chunks.district_name(here))
 	if _cull_timer < 0.2 or objects == null or camera == null:
 		return
 	_cull_timer = 0.0
 	var zoom := maxf(camera.zoom.x, 0.01)
 	var span := get_viewport_rect().size / zoom
-	var view := Rect2(camera.position - span * 0.5, span).grow(420.0)
+	var view := Rect2(camera.position - span * 0.5, span).grow(800.0)
 	for child in objects.get_children():
 		if child is Node2D:
 			var item := child as Node2D
-			item.visible = view.has_point(item.position)
+			var shown := view.has_point(item.position)
+			if item.visible != shown:
+				item.visible = shown
+				# A car visual must keep tracking its physics body while hidden, otherwise
+				# it would freeze off screen and never come back into view.
+				if not (item is CarVisual):
+					item.set_process(shown)
 
 func _set_paused(paused: bool) -> void:
 	if paused and _pause_menu == null:
@@ -250,22 +273,53 @@ func _reset_car() -> void:
 	if police != null:
 		police.clear_wanted()
 	var p := player.position
-	var xs: Array = data.get("avenues_x", [])
-	var ys: Array = data.get("avenues_y", [])
-	var best := Vector2(INF, INF)
+	var ax := CityChunks.nearest_road(p.x)
+	var ay := CityChunks.nearest_road(p.y)
+	var best := p
 	var heading := player.rotation
-	for x in xs:
-		var cand := Vector2(float(x), p.y)
-		if cand.distance_to(p) < best.distance_to(p):
-			best = cand
-			heading = -PI * 0.5
-	for y in ys:
-		var cand2 := Vector2(p.x, float(y))
-		if cand2.distance_to(p) < best.distance_to(p):
-			best = cand2
-			heading = 0.0
-	if best.x == INF:
-		best = spawn_position
+	if absf(p.x - ax) <= absf(p.y - ay):
+		best = Vector2(ax, p.y)
+		heading = -PI * 0.5
+	else:
+		best = Vector2(p.x, ay)
+		heading = 0.0
 	player.respawn(best, heading)
 	if hud != null:
 		hud.toast("CARRO RE COLOCADO NA RUA")
+
+## Runtime numbers for tuning the streaming and draw cost.
+func perf_report() -> Dictionary:
+	return {
+		"fps": Engine.get_frames_per_second(),
+		"process_ms": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+		"physics_ms": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		"primitives": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+		"objects_in_frame": Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		"chunks": chunks.loaded_count() if chunks != null else 0,
+		"plan": [player.position.x, player.position.y] if player != null and is_instance_valid(player) else [],
+		"speed_kmh": player.speed_kmh() if player != null and is_instance_valid(player) else 0.0,
+		"visible": _visible_counts(),
+	}
+
+func _visible_counts() -> Dictionary:
+	var out := {"buildings": 0, "lamps": 0, "trees": 0, "cars": 0, "other": 0}
+	if objects == null:
+		return out
+	for child in objects.get_children():
+		var item := child as CanvasItem
+		if item == null or not item.visible:
+			continue
+		if child is IsoBuilding:
+			out["buildings"] += 1
+		elif child is StreetPole:
+			out["lamps"] += 1
+		elif child is StreetTree:
+			out["trees"] += 1
+		elif child is CarVisual:
+			out["cars"] += 1
+		else:
+			out["other"] += 1
+	return out
+

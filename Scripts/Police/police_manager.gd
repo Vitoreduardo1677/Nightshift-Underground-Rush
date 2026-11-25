@@ -21,8 +21,6 @@ const BUST_DECAY := 0.55
 var player: Vehicle
 var physics_root: Node2D
 var hud: Node
-var avenues_x: Array = []
-var avenues_y: Array = []
 
 var wanted := 0
 var bust_progress := 0.0
@@ -33,24 +31,26 @@ var _ram_cd := 0.0
 var _spawn_cd := 0.0
 var _grace := 0.0
 
-func setup(p_player: Vehicle, p_physics: Node2D, p_hud: Node, x_roads: Array, y_roads: Array) -> void:
+func setup(p_player: Vehicle, p_physics: Node2D, p_hud: Node) -> void:
 	player = p_player
 	physics_root = p_physics
 	hud = p_hud
-	avenues_x = x_roads
-	avenues_y = y_roads
 	if player != null and player.has_signal("hit_vehicle"):
 		player.hit_vehicle.connect(_on_player_hit_vehicle)
 	_spawn_patrols()
 
 func _spawn_patrols() -> void:
+	var center := CityChunks.chunk_of(player.position if player != null else Vector2.ZERO)
 	var routes := [
-		_rect_route(-240.0, -240.0, 240.0, 120.0),
-		_rect_route(-120.0, 0.0, 240.0, 360.0),
+		CityChunks.loop_route(center + Vector2i(-1, -1), 2),
+		CityChunks.loop_route(center + Vector2i(1, 0), 1),
 	]
 	for i in routes.size():
 		var car := _make_police_car()
 		var route: Array = routes[i]
+		if route.size() < 2:
+			car.queue_free()
+			continue
 		car.position = route[0]
 		car.rotation = (route[1] as Vector2 - route[0]).angle()
 		var driver := AiDriver.new()
@@ -59,30 +59,6 @@ func _spawn_patrols() -> void:
 		driver.setup(car, route, 0.36, 0.0)
 		driver.loop_route = true
 		_patrols.append({"vehicle": car, "driver": driver})
-
-func _rect_route(x0: float, y0: float, x1: float, y1: float) -> Array:
-	var out: Array = []
-	var step := 120.0
-	var x := x0
-	while x < x1:
-		out.append(Vector2(x, y0))
-		x += step
-	out.append(Vector2(x1, y0))
-	var y := y0
-	while y < y1:
-		out.append(Vector2(x1, y))
-		y += step
-	out.append(Vector2(x1, y1))
-	x = x1
-	while x > x0:
-		out.append(Vector2(x, y1))
-		x -= step
-	out.append(Vector2(x0, y1))
-	y = y1
-	while y > y0:
-		out.append(Vector2(x0, y))
-		y -= step
-	return out
 
 func _make_police_car() -> Vehicle:
 	var car := CAR_SCENE.instantiate()
@@ -138,27 +114,11 @@ func _spawn_unit(index: int) -> void:
 	var chaser := PoliceChaser.new()
 	chaser.name = "Chaser"
 	add_child(chaser)
-	chaser.setup(car, player, avenues_x, avenues_y, 0.82 + float(index) * 0.05, 1.0)
+	chaser.setup(car, player, 0.82 + float(index) * 0.05, 1.0)
 	_units.append({"vehicle": car, "driver": chaser})
 
 func _snap_to_road(p: Vector2) -> Vector2:
-	if avenues_x.is_empty() or avenues_y.is_empty():
-		return p
-	var ax := _nearest(p.x, avenues_x)
-	var ay := _nearest(p.y, avenues_y)
-	if absf(p.x - ax) < absf(p.y - ay):
-		return Vector2(ax, clampf(p.y, -380.0, 380.0))
-	return Vector2(clampf(p.x, -380.0, 380.0), ay)
-
-func _nearest(value: float, options: Array) -> float:
-	var best := value
-	var best_d := INF
-	for o in options:
-		var d := absf(value - float(o))
-		if d < best_d:
-			best_d = d
-			best = float(o)
-	return best
+	return CityChunks.snap_to_road(p)
 
 func _remove_entry(entry: Dictionary) -> void:
 	var v: Vehicle = entry["vehicle"]

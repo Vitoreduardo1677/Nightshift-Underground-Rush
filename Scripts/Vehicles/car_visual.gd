@@ -10,14 +10,24 @@ var vehicle: Vehicle
 var faces: Array = []
 var _heading := 0.0
 var _steer := 0.0
+var _visible: Array = []
+var _depth := PackedFloat32Array()
+var _mm: MultiMesh
+var _xf: Array = []
+var _col: Array = []
+
+static var _unit_triangle: ArrayMesh
 
 func setup(v: Vehicle) -> void:
 	vehicle = v
 	faces = CarModel.build(v.spec)
-	var fx := CarFx.new()
-	fx.name = "CarFx"
-	add_child(fx)
-	fx.setup(v)
+	# Only the car you drive gets the particle-heavy effects; traffic and police keep
+	# the plain body, which is what saves dozens of draw calls in busy streets.
+	if v.player_controlled:
+		var fx := CarFx.new()
+		fx.name = "CarFx"
+		add_child(fx)
+		fx.setup(v)
 	snap()
 
 ## Static preview used by the editor: draws the car without a physics body.
@@ -31,48 +41,70 @@ func setup_preview(spec: VehicleSpec, plan_position: Vector2, heading: float) ->
 func snap() -> void:
 	if vehicle == null:
 		return
-	position = IsoSpace.from_plan(vehicle.position)
+	position = IsoSpace.from_plan(vehicle.position, vehicle.air_height)
 	_heading = vehicle.rotation
 	queue_redraw()
 
 func _process(_delta: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
-	position = IsoSpace.from_plan(vehicle.position)
+	position = IsoSpace.from_plan(vehicle.position, vehicle.air_height)
 	_heading = vehicle.rotation
 	_steer = vehicle.steer_input
-	queue_redraw()
+	# A car behind the camera is still moved so the cull can find it again, but its
+	# polygons are only rebuilt when the car is actually on screen.
+	if is_visible_in_tree():
+		queue_redraw()
 
 func _draw() -> void:
 	var light := DayLight.car_light_dir()
 	var ambient := DayLight.car_ambient()
-	var visible_faces: Array = []
-	var depths: Array = []
+	var c := cos(_heading)
+	var s := sin(_heading)
+	_visible.clear()
+	if _depth.size() < faces.size():
+		_depth.resize(faces.size())
+	var slot := 0
 	for f in faces:
 		var face: CarModel.Face = f
-		var n := IsoSpace.local_to_world(face.normal, _heading)
-		var nv := Vector3(n.x, n.y, n.z).normalized()
+		var n := face.normal
+		var nv := Vector3(n.x * c - n.z * s, n.y, n.x * s + n.z * c).normalized()
 		if nv.dot(IsoSpace.VIEW) <= 0.0 and not face.emissive:
 			continue
-		var centre := Vector3.ZERO
-		for p in face.pts:
-			centre += p
-		centre /= float(face.pts.size())
-		var world := IsoSpace.local_to_world(centre, _heading)
-		visible_faces.append(face)
-		depths.append(world.x + world.y + world.z * IsoSpace.DEPTH_UP)
+		var w := face.centre
+		var wx := w.x * c - w.z * s
+		var wz := w.x * s + w.z * c
+		_visible.append(face)
+		_depth[slot] = wx + w.y + wz * IsoSpace.DEPTH_UP
+		slot += 1
 
-	if visible_faces.is_empty():
+	if _visible.is_empty():
 		return
 
-	var order: Array = range(visible_faces.size())
-	order.sort_custom(func(a, b): return depths[a] < depths[b])
+	# Insertion sort: a dozen faces, in place, with no per-frame Array or lambda.
+	for i in range(1, _visible.size()):
+		var di := _depth[i]
+		var fi: CarModel.Face = _visible[i]
+		var j := i - 1
+		while j >= 0 and _depth[j] > di:
+			_depth[j + 1] = _depth[j]
+			_visible[j + 1] = _visible[j]
+			j -= 1
+		_depth[j + 1] = di
+		_visible[j + 1] = fi
 
 	var braking: bool = vehicle != null and (vehicle.brake_input > 0.05 or vehicle.handbrake)
 	var boost: bool = vehicle != null and vehicle.boosting
 
-	for index in order:
-		var face: CarModel.Face = visible_faces[index]
+	if _mm == null:
+		_mm = MultiMesh.new()
+		_mm.transform_format = MultiMesh.TRANSFORM_2D
+		_mm.use_colors = true
+		_mm.mesh = _triangle_mesh()
+	_xf.clear()
+	_col.clear()
+	for item in _visible:
+		var face: CarModel.Face = item
 		var shade := 1.0
 		if not face.emissive:
 			var nn := IsoSpace.local_to_world(face.normal, _heading)
@@ -99,4 +131,28 @@ func _draw() -> void:
 				local = rel + face.pivot
 			var world := IsoSpace.local_to_world(local, _heading)
 			pts.append(IsoSpace.to_screen(world))
-		draw_colored_polygon(pts, color)
+		# Two triangles reproduce any quad exactly, so the whole car is one mesh.
+		var p0 := pts[0]
+		var p1 := pts[1]
+		var p2 := pts[2]
+		var p3 := pts[3]
+		_xf.append(Transform2D(p1 - p0, p3 - p0, p0))
+		_col.append(color)
+		_xf.append(Transform2D(p3 - p2, p1 - p2, p2))
+		_col.append(color)
+	_mm.instance_count = _xf.size()
+	for i in _xf.size():
+		_mm.set_instance_transform_2d(i, _xf[i])
+		_mm.set_instance_color(i, _col[i])
+	draw_multimesh(_mm, null)
+
+static func _triangle_mesh() -> ArrayMesh:
+	if _unit_triangle != null:
+		return _unit_triangle
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 1, 0)])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)])
+	_unit_triangle = ArrayMesh.new()
+	_unit_triangle.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return _unit_triangle

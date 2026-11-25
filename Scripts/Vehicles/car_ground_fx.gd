@@ -6,15 +6,19 @@ var vehicle: Vehicle
 var _skid: Node2D
 var _glow: Sprite2D
 var _last_skid := [Vector2.INF, Vector2.INF]
+var _lit := -1.0
+var _lift := -1.0
 
 func setup(v: Vehicle) -> void:
 	vehicle = v
 	_skid = get_tree().get_first_node_in_group("skid_marks")
-	_glow = FxTextures.light_sprite(Color(v.spec.accent_color.r, v.spec.accent_color.g, v.spec.accent_color.b, 0.55), 3.4)
-	_glow.position = Vector2.ZERO
-	add_child(_glow)
+	if v.player_controlled:
+		_glow = FxTextures.light_sprite(Color(v.spec.accent_color.r, v.spec.accent_color.g, v.spec.accent_color.b, 0.55), 3.4)
+		_glow.position = Vector2.ZERO
+		add_child(_glow)
 	position = v.position
 	rotation = v.rotation
+	z_index = 3
 
 func _process(delta: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
@@ -23,7 +27,11 @@ func _process(delta: float) -> void:
 	rotation = vehicle.rotation
 	if _glow != null:
 		_glow.modulate.a = 0.22 + 0.45 * DayLight.headlight_level()
-	queue_redraw()
+	var lit := vehicle.headlight_power * DayLight.headlight_level()
+	if absf(lit - _lit) > 0.01 or absf(vehicle.air_height - _lift) > 0.01:
+		_lit = lit
+		_lift = vehicle.air_height
+		queue_redraw()
 	_update_skid(delta)
 
 func _update_skid(_delta: float) -> void:
@@ -53,9 +61,16 @@ func _draw() -> void:
 	var spec := vehicle.spec
 	var half_l := spec.length * 0.5
 	var half_w := spec.width * 0.5
+	# Shadow, cone and core in one triangle array: one command per car instead of
+	# three, for every car on screen, every frame.
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
 
 	# shadow on the ground
-	_draw_ellipse(Vector2.ZERO, half_l * 1.04, half_w * 1.08, Color(0, 0, 0, 0.3))
+	var lift := clampf(vehicle.air_height, 0.0, 6.0)
+	var shrink := 1.0 / (1.0 + lift * 0.42)
+	_add_ellipse(pts, cols, idx, Vector2.ZERO, half_l * 1.04 * shrink, half_w * 1.08 * shrink, Color(0, 0, 0, 0.3 - lift * 0.03))
 
 	# headlight cone
 	var cone := PackedVector2Array([
@@ -67,19 +82,33 @@ func _draw() -> void:
 	var lit := 0.0
 	if vehicle != null:
 		lit = vehicle.headlight_power * DayLight.headlight_level()
-	draw_colored_polygon(cone, Color(0.92, 0.95, 1.0, 0.085 * lit))
+	_add_poly(pts, cols, idx, cone, Color(0.92, 0.95, 1.0, 0.085 * lit))
 	var core := PackedVector2Array([
 		Vector2(half_l - 0.2, -half_w * 0.5),
 		Vector2(half_l + 8.0, -2.6),
 		Vector2(half_l + 8.0, 2.6),
 		Vector2(half_l - 0.2, half_w * 0.5),
 	])
-	draw_colored_polygon(core, Color(0.98, 0.99, 1.0, 0.075 * lit))
+	_add_poly(pts, cols, idx, core, Color(0.98, 0.99, 1.0, 0.075 * lit))
+	if not idx.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
 
-func _draw_ellipse(centre: Vector2, rx: float, ry: float, color: Color) -> void:
-	var pts := PackedVector2Array()
+func _add_poly(pts: PackedVector2Array, cols: PackedColorArray, idx: PackedInt32Array, shape: PackedVector2Array, color: Color) -> void:
+	if shape.size() < 3:
+		return
+	var base := pts.size()
+	for p in shape:
+		pts.append(p)
+		cols.append(color)
+	for i in range(1, shape.size() - 1):
+		idx.append(base)
+		idx.append(base + i)
+		idx.append(base + i + 1)
+
+func _add_ellipse(pts: PackedVector2Array, cols: PackedColorArray, idx: PackedInt32Array, centre: Vector2, rx: float, ry: float, color: Color) -> void:
+	var ring := PackedVector2Array()
 	var steps := 18
 	for i in steps:
 		var a := TAU * float(i) / float(steps)
-		pts.append(centre + Vector2(cos(a) * rx, sin(a) * ry))
-	draw_colored_polygon(pts, color)
+		ring.append(centre + Vector2(cos(a) * rx, sin(a) * ry))
+	_add_poly(pts, cols, idx, ring, color)

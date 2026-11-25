@@ -6,14 +6,20 @@ extends Node2D
 var tint := Color("ff2d55")
 var radius := 6.0
 var _pulse := 0.0
+var _tick := 0.0
 
 func setup(plan_position: Vector2, p_color: Color) -> void:
 	position = plan_position
 	tint = p_color
+	z_index = 4
 	queue_redraw()
 
 func _process(delta: float) -> void:
 	_pulse = fmod(_pulse + delta, 2.0)
+	_tick += delta
+	if _tick < 0.05:
+		return
+	_tick = 0.0
 	queue_redraw()
 
 func _draw() -> void:

@@ -9,6 +9,7 @@ var _fade_clock := 0.0
 
 func _ready() -> void:
 	add_to_group("skid_marks")
+	z_index = 2
 
 func add_segment(from_plan: Vector2, to_plan: Vector2, half_width: float, strength: float) -> void:
 	var span := to_plan - from_plan
@@ -45,7 +46,26 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	# Every rubber mark goes into one triangle array: a drift keeps up to 420 of them
+	# alive, and one draw call per mark was the most expensive part of a drift frame.
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
 	for m in _marks:
 		var v: Dictionary = m
+		var quad: PackedVector2Array = v["q"]
 		var alpha: float = clampf(float(v["a"]), 0.0, 1.0)
-		draw_colored_polygon(v["q"], Color(0.055, 0.06, 0.07, alpha * 0.55))
+		var tint := Color(0.055, 0.06, 0.07, alpha * 0.55)
+		var base := pts.size()
+		for p in quad:
+			pts.append(p)
+			cols.append(tint)
+		idx.append(base)
+		idx.append(base + 1)
+		idx.append(base + 2)
+		idx.append(base)
+		idx.append(base + 2)
+		idx.append(base + 3)
+	if idx.is_empty():
+		return
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)

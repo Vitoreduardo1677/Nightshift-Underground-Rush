@@ -9,16 +9,22 @@ var radius := 6.0
 var is_target := false
 var done := false
 var _pulse := 0.0
+var _tick := 0.0
 
 func setup(plan_position: Vector2, p_color: Color, p_kind: String, p_target: bool = false) -> void:
 	position = plan_position
 	tint = p_color
 	kind = p_kind
 	is_target = p_target
+	z_index = 4
 	queue_redraw()
 
 func _process(delta: float) -> void:
 	_pulse = fmod(_pulse + delta, 2.0)
+	_tick += delta
+	if _tick < 0.05:
+		return
+	_tick = 0.0
 	queue_redraw()
 
 func _draw() -> void:

@@ -7,11 +7,13 @@ var points: Array = []
 var tint := Color("ff2d55")
 var next_index := 1
 var _pulse := 0.0
+var _tick := 0.0
 
 func setup(p_points: Array, p_color: Color) -> void:
 	points = p_points
 	tint = p_color
 	next_index = 1
+	z_index = 4
 	queue_redraw()
 
 func set_next(index: int) -> void:
@@ -29,6 +31,10 @@ func clear_arrow() -> void:
 
 func _process(delta: float) -> void:
 	_pulse = fmod(_pulse + delta, 1.2)
+	_tick += delta
+	if _tick < 0.05:
+		return
+	_tick = 0.0
 	queue_redraw()
 
 func _draw() -> void:

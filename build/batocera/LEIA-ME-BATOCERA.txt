@@ -1,0 +1,42 @@
+NIGHTSHIFT: UNDERGROUND RUSH - BATOCERA
+=======================================
+
+Requisitos
+----------
+- Batocera em PC x86_64 (este binario). Em Raspberry Pi / ARM use um build arm64.
+- Placa de video com OpenGL 3.3 / GLES3 (Intel, AMD ou NVIDIA atuais servem).
+
+Instalacao
+----------
+1. Copie a pasta "nightshift" e o arquivo NIGHTSHIFT.sh para:
+      /userdata/roms/ports/
+   Ficando assim:
+      /userdata/roms/ports/NIGHTSHIFT.sh
+      /userdata/roms/ports/nightshift/NIGHTSHIFT.x86_64
+2. No Batocera, atualize a lista de jogos (Menu > Atualizar lista de jogos).
+3. O jogo aparece no sistema "Ports" com o nome NIGHTSHIFT.
+
+Controles (joystick + botoes de fliperama)
+------------------------------------------
+Joystick esquerda/direita ....... estercar
+BOTAO 1 ......................... acelerar
+BOTAO 2 ......................... frear / re (... segurando parado)
+BOTAO 3 ......................... nitro
+BOTAO 4 ......................... freio de mao (drift)
+BOTAO 5 ......................... interagir (iniciar corrida/missao)
+BOTAO 6 (opcional) .............. farois
+START (botao 8 do encoder) ...... pausar
+SELECT / COIN (botao 7) ......... reposicionar o carro
+
+Teclado (para testes no PC): W/Setas acelerar e virar, S frear, Espaco freio de mao,
+Shift ou E nitro, F interagir, Esc/P pausar, R reposicionar, H farois.
+
+Sair do jogo
+------------
+Start > "SAIR PARA O MENU" > no menu principal escolha "SAIR".
+O Batocera volta para a tela de selecao de jogos.
+
+Observacao
+----------
+Se a imagem ficar esticada, ajuste a proporcao no proprio Batocera
+(Configuracoes > Video > Aspect Ratio) ou me peca um build com outra resolucao.

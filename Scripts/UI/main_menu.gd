@@ -12,6 +12,13 @@ func _ready() -> void:
 	_build()
 	queue_redraw()
 
+## On an arcade cabinet the Start button (and the action button) begin the run, so the
+## player never has to reach the focused JOGAR button with the stick.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("interact"):
+		get_viewport().set_input_as_handled()
+		start_requested.emit()
+
 func _draw() -> void:
 	var s := size
 	draw_rect(Rect2(Vector2.ZERO, s), Color("05060a"))
@@ -102,7 +109,7 @@ func _build() -> void:
 	box.add_child(quit)
 
 	var foot := Label.new()
-	foot.text = "W / SETAS DIRIGIR      ESPACO FREIO DE MAO      SHIFT NITRO      ESC PAUSA"
+	foot.text = "JOYSTICK DIRECAO      B1 GAS   B2 FREIO   B3 NITRO   B4 ACAO   START PAUSA"
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot.add_theme_font_size_override("font_size", 11)
 	foot.add_theme_color_override("font_color", Color(0.6, 0.65, 0.75, 0.45))

@@ -1,8 +1,11 @@
 @tool
 class_name IsoBuilding
-extends Node2D
+extends MultiMeshInstance2D
 ## One isometric building: two visible facades, a roof, window bands, lit rooms and neon.
-## Static geometry, so the draw list is built once per building.
+## Static geometry, built once as one quad multimesh: the whole building is a single
+## draw call, which matters a lot for the software-angled GLES3 path.
+
+static var _unit_quad: QuadMesh
 
 var rect := Rect2()
 var height := 20.0
@@ -20,6 +23,8 @@ var _roof_boxes: Array = []
 var _silhouette := Rect2()
 var _near_depth := 0.0
 var _focus: Node
+var _quads: Array = []
+var _cols: Array = []
 
 func setup(p_rect: Rect2, p_height: float, p_style: String, p_seed: int) -> void:
 	rect = p_rect
@@ -35,7 +40,7 @@ func setup(p_rect: Rect2, p_height: float, p_style: String, p_seed: int) -> void
 	_build_neon(rng)
 	_build_roof(rng)
 	_measure_silhouette()
-	queue_redraw()
+	_commit_mesh()
 
 func _measure_silhouette() -> void:
 	_near_depth = rect.end.x + rect.end.y
@@ -184,7 +189,7 @@ func _build_roof(rng: RandomNumberGenerator) -> void:
 		var bh := rng.randf_range(1.0, 3.0)
 		_roof_boxes.append([Rect2(px, py, bw, bd), bh])
 
-func _draw() -> void:
+func _commit_mesh() -> void:
 	var x0 := rect.position.x
 	var y0 := rect.position.y
 	var x1 := rect.end.x
@@ -197,36 +202,70 @@ func _draw() -> void:
 	var side_y := Color(facade.r * ky, facade.g * ky, facade.b * ky * 1.04, 1.0)
 	var roof_col := Color(roof.r * DayLight.roof_light(), roof.g * DayLight.roof_light(), roof.b * DayLight.roof_light() * 1.05, 1.0)
 
-	draw_colored_polygon(PackedVector2Array([_p(x1, y0, 0), _p(x1, y1, 0), _p(x1, y1, h), _p(x1, y0, h)]), side_x)
-	draw_colored_polygon(PackedVector2Array([_p(x0, y1, 0), _p(x1, y1, 0), _p(x1, y1, h), _p(x0, y1, h)]), side_y)
+	_quads.clear()
+	_cols.clear()
+	_add([_p(x1, y0, 0), _p(x1, y1, 0), _p(x1, y1, h), _p(x1, y0, h)], side_x)
+	_add([_p(x0, y1, 0), _p(x1, y1, 0), _p(x1, y1, h), _p(x0, y1, h)], side_y)
 
 	for band in _bands:
-		draw_colored_polygon(PackedVector2Array(band), DayLight.window_glass())
+		_add(band, DayLight.window_glass())
 	for item in _lit:
 		var pts := PackedVector2Array([item[0], item[1], item[2], item[3]])
-		draw_colored_polygon(pts, item[4])
+		_add(pts, item[4])
 
-	draw_colored_polygon(PackedVector2Array([_p(x0, y0, h), _p(x1, y0, h), _p(x1, y1, h), _p(x0, y1, h)]), roof_col)
+	_add([_p(x0, y0, h), _p(x1, y0, h), _p(x1, y1, h), _p(x0, y1, h)], roof_col)
 
 	for box in _roof_boxes:
 		var br: Rect2 = box[0]
 		var bh: float = box[1]
-		_draw_roof_box(br, bh, roof_col)
+		_add_roof_box(br, bh, roof_col)
 
 	var neon_edge := Color(neon.r, neon.g, neon.b, 0.5)
-	draw_line(_p(x1, y0, h), _p(x1, y1, h), neon_edge, 1.6, true)
-	draw_line(_p(x1, y1, h), _p(x0, y1, h), neon_edge, 1.6, true)
+	_add_line(_p(x1, y0, h), _p(x1, y1, h), neon_edge, 1.6)
+	_add_line(_p(x1, y1, h), _p(x0, y1, h), neon_edge, 1.6)
 
 	for q in _neon_quads:
 		var pts2 := PackedVector2Array([q[0], q[1], q[2], q[3]])
-		draw_colored_polygon(pts2, q[4])
+		_add(pts2, q[4])
+	_flush()
 
-func _draw_roof_box(br: Rect2, bh: float, col: Color) -> void:
+func _add_roof_box(br: Rect2, bh: float, col: Color) -> void:
 	var x0 := br.position.x
 	var y0 := br.position.y
 	var x1 := br.end.x
 	var y1 := br.end.y
 	var top := height + bh
-	draw_colored_polygon(PackedVector2Array([_p(x1, y0, height), _p(x1, y1, height), _p(x1, y1, top), _p(x1, y0, top)]), col.darkened(0.18))
-	draw_colored_polygon(PackedVector2Array([_p(x0, y1, height), _p(x1, y1, height), _p(x1, y1, top), _p(x0, y1, top)]), col.darkened(0.34))
-	draw_colored_polygon(PackedVector2Array([_p(x0, y0, top), _p(x1, y0, top), _p(x1, y1, top), _p(x0, y1, top)]), col.lightened(0.1))
+	_add([_p(x1, y0, height), _p(x1, y1, height), _p(x1, y1, top), _p(x1, y0, top)], col.darkened(0.18))
+	_add([_p(x0, y1, height), _p(x1, y1, height), _p(x1, y1, top), _p(x0, y1, top)], col.darkened(0.34))
+	_add([_p(x0, y0, top), _p(x1, y0, top), _p(x1, y1, top), _p(x0, y1, top)], col.lightened(0.1))
+
+## Every face of a building is a parallelogram in plan space, so one unit quad plus an
+## affine transform reproduces it exactly.
+func _add(points, color: Color) -> void:
+	var p0: Vector2 = points[0]
+	var u: Vector2 = (points[1] as Vector2) - p0
+	var v: Vector2 = (points[3] as Vector2) - p0
+	_quads.append(Transform2D(u, v, p0 + (u + v) * 0.5))
+	_cols.append(color)
+
+func _add_line(a: Vector2, b: Vector2, color: Color, width: float) -> void:
+	var span := b - a
+	if span.length_squared() < 0.0001:
+		return
+	var side := span.normalized().orthogonal() * width * 0.5
+	_quads.append(Transform2D(span, side * 2.0, a + span * 0.5))
+	_cols.append(color)
+
+func _flush() -> void:
+	if _unit_quad == null:
+		_unit_quad = QuadMesh.new()
+		_unit_quad.size = Vector2(1.0, 1.0)
+	var mesh := MultiMesh.new()
+	mesh.transform_format = MultiMesh.TRANSFORM_2D
+	mesh.use_colors = true
+	mesh.mesh = _unit_quad
+	mesh.instance_count = _quads.size()
+	for i in _quads.size():
+		mesh.set_instance_transform_2d(i, _quads[i])
+		mesh.set_instance_color(i, _cols[i])
+	multimesh = mesh

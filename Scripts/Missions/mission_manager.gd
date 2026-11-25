@@ -1,12 +1,16 @@
 class_name MissionManager
 extends Node
-## Open-world missions from Data/missions.json: delivery, speed, drift, escape
-## and exploration. Uses the shared prompt hub so races and missions never clash.
+## Open-world missions: the fixed catalog from Data/missions.json plus generated
+## jobs spread across the endless city. Delivery-style jobs carry a street route
+## that the minimap draws while the job is active.
 
 enum State { FREE, ACTIVE, DONE }
 
 const MISSIONS_PATH := "res://Data/missions.json"
 const START_RADIUS := 18.0
+const GEN_MAX := 9
+const GEN_RING := 3
+const GEN_KEEP := 5
 
 var player: Vehicle
 var ground: Node2D
@@ -30,6 +34,8 @@ var _target_marker: MissionMarker
 var _speed_hold := 0.0
 var _drift_start := 0
 var _done_wait := 0.0
+var _last_center := Vector2i(999999, 999999)
+var _gen_clock := 0.0
 
 func setup(p_player: Vehicle, p_ground: Node2D, p_physics: Node2D, p_hud: Node, p_races: RaceManager, p_drift: DriftScorer, p_police: PoliceManager, p_hub: Node) -> void:
 	player = p_player
@@ -42,16 +48,14 @@ func setup(p_player: Vehicle, p_ground: Node2D, p_physics: Node2D, p_hud: Node, 
 	prompt_hub = p_hub
 	missions = Mission.load_catalog(MISSIONS_PATH)
 	for item in missions:
-		var m := item as Mission
-		var marker := MissionMarker.new()
-		marker.name = "Mission_" + m.id
-		ground.add_child(marker)
-		marker.setup(m.start_position, m.color, m.category)
-		marker.done = GameState.mission_done(m.id)
-		_markers.append({"mission": m, "node": marker})
+		_add_marker(item as Mission)
 	if police != null:
 		police.busted.connect(_on_police_busted)
 		police.escaped.connect(_on_police_escaped)
+	if player != null:
+		_last_center = CityChunks.chunk_of(player.position)
+		_ensure_generated(_last_center)
+		_prune_generated(_last_center)
 
 func is_busy() -> bool:
 	return state != State.FREE
@@ -64,6 +68,10 @@ func near_distance() -> float:
 func _process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
+	_gen_clock += delta
+	if _gen_clock >= 0.5:
+		_gen_clock = 0.0
+		_refresh_generated()
 	match state:
 		State.FREE:
 			_check_proximity()
@@ -73,6 +81,155 @@ func _process(delta: float) -> void:
 			_done_wait += delta
 			if _done_wait > 0.8 and (Input.is_action_just_pressed("interact") or _done_wait > 4.0):
 				_close()
+
+func _refresh_generated() -> void:
+	var center := CityChunks.chunk_of(player.position)
+	if center == _last_center:
+		return
+	_last_center = center
+	_ensure_generated(center)
+	_prune_generated(center)
+
+## Jobs are seeded per cell, so the same corner always offers the same job.
+func _ensure_generated(center: Vector2i) -> void:
+	var count := _generated_count()
+	for dy in range(-GEN_RING, GEN_RING + 1):
+		for dx in range(-GEN_RING, GEN_RING + 1):
+			if count >= GEN_MAX:
+				return
+			if absi(dx) < 1 and absi(dy) < 1:
+				continue
+			var key := center + Vector2i(dx, dy)
+			if _has_mission_at(key):
+				continue
+			if CityChunks.hash01(key, 7070) > 0.30:
+				continue
+			var m := _make_generated(key)
+			if m == null:
+				continue
+			missions.append(m)
+			_add_marker(m)
+			count += 1
+
+func _make_generated(key: Vector2i) -> Mission:
+	var m := Mission.new()
+	m.generated = true
+	m.chunk_key = key
+	m.id = "gen_%d_%d" % [key.x, key.y]
+	if GameState.mission_done(m.id):
+		return null
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(key.x, key.y, 9090))
+	var base := Vector2(key) * CityChunks.PITCH
+	match rng.randi_range(0, 3):
+		0:
+			m.start_position = base + Vector2(0.0, CityChunks.PITCH * 0.5)
+		1:
+			m.start_position = base + Vector2(CityChunks.PITCH, CityChunks.PITCH * 0.5)
+		2:
+			m.start_position = base + Vector2(CityChunks.PITCH * 0.5, 0.0)
+		_:
+			m.start_position = base + Vector2(CityChunks.PITCH * 0.5, CityChunks.PITCH)
+	var tdx := 0
+	var tdy := 0
+	while tdx == 0 and tdy == 0:
+		tdx = rng.randi_range(-3, 3)
+		tdy = rng.randi_range(-3, 3)
+	var tkey := key + Vector2i(tdx, tdy)
+	m.target_position = Vector2(float(tkey.x) * CityChunks.PITCH + CityChunks.PITCH * 0.5, float(tkey.y) * CityChunks.PITCH)
+	var dist := m.start_position.distance_to(m.target_position)
+	m.required_rep = 0
+	m.heat = 0
+	match rng.randi_range(0, 3):
+		0:
+			m.category = "delivery"
+			m.mission_name = "ENTREGA EXPRESSA"
+			m.description = "Leve a encomenda ao ponto marcado."
+			m.radius = 16.0
+			m.time_limit = dist / 17.0 + 14.0
+			m.color = Color("2f6bff")
+		1:
+			m.category = "explore"
+			m.mission_name = "RECONHECIMENTO"
+			m.description = "Chegue ao ponto marcado do outro lado do bairro."
+			m.radius = 18.0
+			m.color = Color("4fd1ff")
+		2:
+			m.category = "speed"
+			m.mission_name = "ZONA DE VELOCIDADE"
+			m.description = "Passe pela zona a mais de 150 km/h."
+			m.radius = 95.0
+			m.speed_target = 150.0
+			m.color = Color("ffb01a")
+		_:
+			m.category = "drift"
+			m.mission_name = "ENCONTRO DE DRIFT"
+			m.description = "Some 6.000 pontos de derrapagem perto do ponto marcado."
+			m.radius = 130.0
+			m.drift_target = 6000
+			m.time_limit = 60.0
+			m.color = Color("a44bff")
+	m.reward_money = int(220.0 + dist * 1.5)
+	m.reward_rep = int(10.0 + dist * 0.06)
+	m.route = _street_route(m.start_position, m.target_position)
+	return m
+
+func _street_route(a: Vector2, b: Vector2) -> Array:
+	var out: Array = []
+	var a_on_vertical := absf(a.x - CityChunks.nearest_road(a.x)) < 2.0
+	if a_on_vertical:
+		out.append(Vector2(a.x, b.y))
+	else:
+		var avenue := CityChunks.nearest_road(b.x)
+		out.append(Vector2(avenue, a.y))
+		out.append(Vector2(avenue, b.y))
+	out.append(b)
+	return out
+
+func _generated_count() -> int:
+	var n := 0
+	for item in missions:
+		if (item as Mission).generated:
+			n += 1
+	return n
+
+func _has_mission_at(key: Vector2i) -> bool:
+	for item in missions:
+		var m := item as Mission
+		if m.generated and m.chunk_key == key:
+			return true
+	return false
+
+func _prune_generated(center: Vector2i) -> void:
+	var kept: Array = []
+	for item in missions:
+		var m := item as Mission
+		if not m.generated or m == active:
+			kept.append(m)
+			continue
+		var far := maxi(absi(m.chunk_key.x - center.x), absi(m.chunk_key.y - center.y)) > GEN_KEEP
+		if far:
+			_remove_marker(m.id)
+		else:
+			kept.append(m)
+	missions = kept
+
+func _add_marker(m: Mission) -> void:
+	var marker := MissionMarker.new()
+	marker.name = "Mission_" + m.id
+	ground.add_child(marker)
+	marker.setup(m.start_position, m.color, m.category)
+	marker.done = GameState.mission_done(m.id)
+	_markers.append({"mission": m, "node": marker})
+
+func _remove_marker(id: String) -> void:
+	for i in range(_markers.size() - 1, -1, -1):
+		var entry: Dictionary = _markers[i]
+		if (entry["mission"] as Mission).id == id:
+			var node := entry["node"] as Node
+			if is_instance_valid(node):
+				node.queue_free()
+			_markers.remove_at(i)
 
 func _check_proximity() -> void:
 	if races != null and races.is_busy():
@@ -165,7 +322,7 @@ func _check_goal(delta: float) -> int:
 			else:
 				_speed_hold = 0.0
 		"drift":
-			if drift != null and drift.total - _drift_start >= active.drift_target:
+			if to_target < active.radius and drift != null and drift.total - _drift_start >= active.drift_target:
 				return 1
 		"escape":
 			if police != null and police.wanted == 0:
@@ -177,7 +334,7 @@ func _check_goal(delta: float) -> int:
 func _update_objective() -> void:
 	if active == null or hud == null or not hud.has_method("set_objective"):
 		return
-	var text := active.label() + "  " + active.mission_name
+	var text := active.mission_name
 	var to_target := player.position.distance_to(active.target_position)
 	match active.category:
 		"delivery", "explore":
@@ -191,6 +348,8 @@ func _update_objective() -> void:
 		"drift":
 			var gained := (drift.total - _drift_start) if drift != null else 0
 			text += "   %s / %s" % [_group(gained), _group(active.drift_target)]
+			if to_target > active.radius:
+				text += "   VA PARA A AREA"
 			if active.time_limit > 0.0:
 				text += "   %ds" % int(maxf(active.time_limit - timer, 0.0))
 		"escape":
@@ -269,10 +428,24 @@ func map_points() -> Array:
 	for item in _markers:
 		var entry: Dictionary = item
 		var m: Mission = entry["mission"]
-		out.append({"pos": m.start_position, "color": m.color, "done": GameState.mission_done(m.id)})
+		out.append({"pos": m.start_position, "color": m.color, "done": GameState.mission_done(m.id), "generated": m.generated})
 	if state == State.ACTIVE and active != null and active.category != "escape":
-		out.append({"pos": active.target_position, "color": active.color, "done": false, "target": true})
+		out.append({"pos": active.target_position, "color": active.color, "done": false, "target": true, "generated": active.generated})
 	return out
+
+## Street route of the active mission, starting at the car, for the minimap.
+func map_route() -> Array:
+	if state != State.ACTIVE or active == null or active.route.is_empty():
+		return []
+	var out: Array = [player.position]
+	for p in active.route:
+		out.append(p)
+	return out
+
+func route_tint() -> Color:
+	if active != null:
+		return active.color
+	return Color("ffd166")
 
 func _group(value: int) -> String:
 	var s := str(absi(value))

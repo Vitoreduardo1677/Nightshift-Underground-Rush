@@ -16,7 +16,8 @@ ao abrir `Scenes/World/night_city.tscn` na aba **2D** a cidade inteira ja aparec
 - Se a vista abrir muito ampliada: roda do mouse para afastar, ou `Shift+2` (25%).
 - Os nos gerados (`Ground`, `Objects`, `Physics`) nao tem owner, entao nunca sao
   salvos no `.tscn`: salvar a cena nao engorda o arquivo.
-- Para mudar o layout do mapa edite `Data/world_nightcity.json`; para mudar o carro
+- O mapa e infinito: as quadras sao geradas por chunks deterministicos ao redor do
+  carro. Para mudar o carro
   edite `Data/vehicles/*.tres`. A cena e reconstruida ao recarregar o script.
 
 ## Controles (InputMap, remapeavel)
@@ -25,6 +26,7 @@ ao abrir `Scenes/World/night_city.tscn` na aba **2D** a cidade inteira ja aparec
 |---|---|---|
 | Acelerar | `W` / seta cima | `A` / gatilho direito |
 | Frear / re | `S` / seta baixo | `B` / gatilho esquerdo |
+| Launch control | `S` + `W` parado, solte o `S` | `B` + `A` parado |
 | Virar | `A` `D` / setas | analogico esquerdo |
 | Freio de mao (derrapagem) | `Espaco` | `RB` |
 | Nitro | `Shift` | `X` |
@@ -36,14 +38,14 @@ ao abrir `Scenes/World/night_city.tscn` na aba **2D** a cidade inteira ja aparec
 ## Estrutura
 
 ```
-Data/world_nightcity.json   ruas, quarteiroes e spawn (editar aqui expande o mapa)
+Data/world_nightcity.json   spawn e nome do distrito (o mapa e gerado por codigo)
 Data/vehicles/*.tres        desempenho e cor de cada carro (inclui a policia)
 Data/races.json             corridas: percurso, voltas, dificuldade e recompensa
 Data/missions.json          missoes: entrega, velocidade, drift, fuga, exploracao
 Scenes/                     main, world, vehicles, UI
 Scripts/Systems/            projecao iso, camera, luz do dia, drift, save, marcas
 Scripts/Vehicles/           fisica arcade + desenho isometrico + efeitos
-Scripts/World/              construcao da cidade, predios, props
+Scripts/World/              cidade infinita (chunks), chao, predios, props
 Scripts/World/traffic_manager.gd   trafego civil em loop pela malha de ruas
 Scripts/Races/              corridas, IA de percurso, portoes e HUD de corrida
 Scripts/Missions/           missoes, marcadores e objetivos
@@ -67,6 +69,23 @@ perseguicao, minimapa e save de progresso.
   mais giro, contra-esterco e marcas de pneu escuras.
 - Corridas mostram o percurso como uma fita com setas no chao e no minimapa; o
   proximo checkpoint pulsa. Viaturas liberadas nao deixam mais "fantasmas" parados.
+
+- A cidade agora e infinita: quadras de 120 m sao geradas e liberadas em streaming
+  ao redor do carro, com premio de carregamento por frame e sem limite de camera.
+- Renderizacao em lote: chao, predios, postes e o carro usam MultiMesh (1 draw call
+  por quadra/predio/carro), o minimapa desenha a grade ao redor do jogador e o HUD
+  foi reduzido. As sombras antigas de cidade inteira deixaram de ser desenhadas.
+- O mapa tem variedade de rua: avenidas curvas, pontes sobre canais, rampas de salto
+  e rotatorias aparecem ao acaso entre as quadras (sempre iguais no mesmo lugar).
+- Missoes sao geradas por toda a cidade (ate 9 por vez ao redor do carro) e a missao
+  ativa desenha a rota de rua tracejada no minimapa, com marcador pulsante no alvo.
+- O radar foi refeito: quadras por distrito, agua dos canais, rampas, rotatorias,
+  avenidas curvas, distancias no rodape e rumo do carro.
+- Velocimetro com ponteiro animado por mola (acompanha aceleracao e frenagem) e
+  launch control: segure freio + acelerador parado, espere a barra encher e solte o
+  freio para sair com um empurrao extra.
+- Colisao entre carros calculada ao vivo: impulso pela massa e pela velocidade
+  relativa no contato, com separacao e giro, entao bater de lado roda o carro.
 
 Proximas etapas (ver `docs/ARQUITETURA.md`): trafego NPC de rua, garagem e
 personalizacao, audio e polimento final.

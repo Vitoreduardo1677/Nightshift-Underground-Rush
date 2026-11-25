@@ -5,19 +5,15 @@ extends Node
 
 var vehicle: Vehicle
 var target: Vehicle
-var avenues_x: Array = []
-var avenues_y: Array = []
 var skill := 0.9
 
 var _stuck := 0.0
 var _reverse := 0.0
 var _delay := 0.0
 
-func setup(v: Vehicle, p_target: Vehicle, p_avenues_x: Array, p_avenues_y: Array, p_skill: float, delay: float = 0.0) -> void:
+func setup(v: Vehicle, p_target: Vehicle, p_skill: float, delay: float = 0.0) -> void:
 	vehicle = v
 	target = p_target
-	avenues_x = p_avenues_x
-	avenues_y = p_avenues_y
 	skill = p_skill
 	_delay = delay
 
@@ -65,8 +61,8 @@ func _process(delta: float) -> void:
 		vehicle.steer_input = -vehicle.steer_input
 
 func _road_target(pos: Vector2, goal: Vector2) -> Vector2:
-	var ax := _nearest(pos.x, avenues_x)
-	var ay := _nearest(pos.y, avenues_y)
+	var ax := CityChunks.nearest_road(pos.x)
+	var ay := CityChunks.nearest_road(pos.y)
 	var on_v := absf(pos.x - ax) < 9.0
 	var on_h := absf(pos.y - ay) < 9.0
 	if on_v and not on_h:
@@ -76,14 +72,3 @@ func _road_target(pos: Vector2, goal: Vector2) -> Vector2:
 	if on_v and on_h:
 		return Vector2(goal.x, ay) if absf(goal.x - pos.x) > absf(goal.y - pos.y) else Vector2(ax, goal.y)
 	return Vector2(ax, ay)
-
-func _nearest(value: float, options: Array) -> float:
-	var best := value
-	var best_d := INF
-	for o in options:
-		var v := float(o)
-		var d := absf(value - v)
-		if d < best_d:
-			best_d = d
-			best = v
-	return best

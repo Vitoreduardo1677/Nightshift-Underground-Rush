@@ -13,6 +13,7 @@ func setup(plan_position: Vector2, heading: float, p_color: Color, p_finish: boo
 	rotation = heading
 	tint = p_color
 	finish = p_finish
+	z_index = 4
 	queue_redraw()
 
 func set_active(value: bool) -> void:
