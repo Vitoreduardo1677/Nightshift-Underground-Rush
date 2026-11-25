@@ -15,6 +15,8 @@ const KEEP_RADIUS := 2
 const EDITOR_RADIUS := 1
 const MAX_BUILDS_PER_FRAME := 2
 const BUILD_BUDGET_USEC := 3500
+## Lane radius used to drive around a roundabout island (island is 7 m, ring is 16 m).
+const ROTARY_RING := 15.0
 
 var ground: Node2D
 var objects: Node2D
@@ -162,7 +164,42 @@ static func loop_route(center: Vector2i, half: int) -> Array:
 	while y > y0:
 		out.append(Vector2(x0, y))
 		y -= PITCH
+	return _avoid_rotaries(out)
+
+## A roundabout puts a solid island on the middle of the avenue, so a straight route
+## through that intersection would ram it. Every rotary waypoint becomes an arc around
+## the island, entered and left on the avenue the route already uses.
+static func _avoid_rotaries(points: Array) -> Array:
+	var n := points.size()
+	if n < 3:
+		return points
+	var out: Array = []
+	for i in n:
+		var p: Vector2 = points[i]
+		if feature_for(chunk_of(p)) != "rotary":
+			out.append(p)
+			continue
+		var prev: Vector2 = points[(i - 1 + n) % n]
+		var next: Vector2 = points[(i + 1) % n]
+		for q in _rotary_arc(p, (p - prev).normalized(), (next - p).normalized()):
+			if out.is_empty() or out[out.size() - 1].distance_to(q) > 1.0:
+				out.append(q)
 	return out
+
+## Points on the lane ring: the arc starts before the island, sweeps the short way to
+## the outgoing avenue and keeps every straight leg outside the island plus a car.
+static func _rotary_arc(p: Vector2, dir_in: Vector2, dir_out: Vector2) -> Array:
+	var a0 := (-dir_in).angle()
+	var a1 := dir_out.angle()
+	var sweep := wrapf(a1 - a0, -PI, PI)
+	if absf(sweep) < 0.35:
+		sweep = PI
+	var steps := maxi(1, int(ceil(absf(sweep) / (PI * 0.5))))
+	var pts: Array = []
+	for k in steps + 1:
+		var ang := a0 + sweep * float(k) / float(steps)
+		pts.append(p + Vector2(cos(ang), sin(ang)) * ROTARY_RING)
+	return pts
 
 func _refresh(center: Vector2i) -> void:
 	_queue.clear()
