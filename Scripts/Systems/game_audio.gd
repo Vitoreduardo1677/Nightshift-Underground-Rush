@@ -12,6 +12,9 @@ const TYRE_MAX_DB := -8.5
 const LAUNCH_MAX_DB := -7.5
 const SHIFT_GAP := 0.32
 const BLIP_TIME := 0.28
+## Real skid recording used for braking and drifting. The synthesized loop below is
+## only a fallback, so the game still has tyres if the file is missing.
+const TYRE_SAMPLE := "res://Audio/tires/tires_squal_loop.wav"
 
 var vehicle: Vehicle
 var _engine: AudioStreamPlayer
@@ -48,13 +51,13 @@ func setup(v: Vehicle) -> void:
 	_engine.pitch_scale = 0.8
 	_engine.play()
 	_tyre = _player(SILENT_DB)
-	_tyre.stream = _tyre_loop()
+	_tyre.stream = _tyre_stream()
 	_tyre.play()
 	# Second pass of the same squeal, offset and detuned: two tyre pairs instead of
 	# one tone, which is what a real car sounds like when it slides.
 	_tyre2 = _player(SILENT_DB)
 	_tyre2.stream = _tyre.stream
-	_tyre2.pitch_scale = 1.13
+	_tyre2.pitch_scale = 1.045
 	_tyre2.play(0.31)
 	_launch = _player(SILENT_DB)
 	_launch.stream = _launch_arm_loop()
@@ -131,8 +134,8 @@ func _process(delta: float) -> void:
 	_tyre.volume_db = SILENT_DB + (TYRE_MAX_DB - SILENT_DB) * _tyre_gain
 	# Heavier scrub raises the squeal a touch; the tiny jitter keeps it alive.
 	_tyre.pitch_scale = lerpf(0.88, 1.18, speed_k) + 0.14 * slide + randf_range(-0.012, 0.012)
-	_tyre2.volume_db = _tyre.volume_db - 3.5
-	_tyre2.pitch_scale = _tyre.pitch_scale * 1.13 + randf_range(-0.01, 0.01)
+	_tyre2.volume_db = _tyre.volume_db - 5.5
+	_tyre2.pitch_scale = _tyre.pitch_scale * 1.045 + randf_range(-0.01, 0.01)
 
 	# --- launch control arming: engine loads up while the brake is held
 	var arm_target := 1.0 if vehicle.launch_hold else 0.0
@@ -257,6 +260,35 @@ func _loopify(samples: PackedFloat32Array, fade: int) -> PackedFloat32Array:
 		var k := float(i) / float(fade)
 		out[i] = samples[i] * k + samples[n + i] * (1.0 - k)
 	return out
+
+func _tyre_stream() -> AudioStream:
+	var recorded := _load_loop(TYRE_SAMPLE)
+	if recorded != null:
+		return recorded
+	return _tyre_loop()
+
+## Loads a recording and makes it loop forever from its first to its last frame.
+func _load_loop(path: String) -> AudioStream:
+	if not ResourceLoader.exists(path):
+		return null
+	var stream: AudioStream = load(path)
+	if stream == null:
+		return null
+	if stream is AudioStreamWAV:
+		var wav := stream as AudioStreamWAV
+		if wav.get_length() < 0.4:
+			return null
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.get_length() * float(wav.mix_rate))
+		return wav
+	if stream is AudioStreamMP3:
+		(stream as AudioStreamMP3).loop = true
+		return stream
+	if stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = true
+		return stream
+	return null
 
 ## Tyre squeal shared by braking and drifting. Real rubber is not a clean tone: it is
 ## an inharmonic stack of squeal partials whose amplitude is chewed up by stick-slip
