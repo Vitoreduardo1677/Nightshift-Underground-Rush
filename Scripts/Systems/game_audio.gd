@@ -39,7 +39,6 @@ var _shift_cd := 0.0
 var _was_boosting := false
 var _gear := 0
 var _launch_was := 0.0
-var _last_rot := 0.0
 var _shift_count := 0
 var _downshift_count := 0
 var _release_count := 0
@@ -76,7 +75,6 @@ func setup(v: Vehicle) -> void:
 		vehicle.crashed.connect(_on_crash)
 		vehicle.hit_vehicle.connect(_on_hit)
 		_gear = vehicle.gear_number()
-		_last_rot = vehicle.rotation
 
 func _player(volume: float) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -104,24 +102,15 @@ func _process(delta: float) -> void:
 	# --- tyre squeal: the same sound for braking, drifting and launch wheelspin
 	var speed := vehicle.velocity.length()
 	var speed_k := clampf((speed - 2.5) / 24.0, 0.0, 1.0)
-	var rot := vehicle.rotation
-	var yaw_rate := absf(angle_difference(_last_rot, rot)) / maxf(delta, 0.0001)
-	_last_rot = rot
-	# A respawn, a reset or a ramp snap can spin the car in a single frame. That is
-	# not a slide, so it must not fire a screech.
-	if yaw_rate > 9.0:
-		yaw_rate = 0.0
-	var v_long := absf(vehicle.velocity.dot(Vector2.RIGHT.rotated(rot)))
-	var lat_g := yaw_rate * speed
-	var slip_angle := atan2(vehicle.slip, maxf(v_long, 0.5))
-	# Walking-pace manoeuvres scrub silently: the tyres only talk once they are loaded.
-	var load := clampf((speed - 4.0) / 14.0, 0.0, 1.0)
-	var slide := clampf((vehicle.slip - 0.6) / 5.0, 0.0, 1.0) * load
-	slide = maxf(slide, clampf((slip_angle - 0.04) / 0.26, 0.0, 1.0) * load)
-	# Cornering load: any hard turn at speed scrubs the tyres, handbrake or not.
-	slide = maxf(slide, clampf((lat_g - 7.0) / 12.0, 0.0, 1.0) * 0.85 * load)
 	var brake := clampf((vehicle.brake_input - 0.18) / 0.82, 0.0, 1.0) * speed_k
-	var target := maxf(slide, brake * 0.9)
+	# A slide is heard only when the car really slides, on the same rule that draws the
+	# tyre smoke and the rubber: a fast corner or a lane change stays silent.
+	var target := 0.0
+	if vehicle.drifting:
+		var scrub := clampf((vehicle.slip - 1.6) / 5.5, 0.0, 1.0)
+		var load := clampf((speed - 4.0) / 10.0, 0.0, 1.0)
+		target = (0.55 + 0.45 * scrub) * load
+	target = maxf(target, brake * 0.9)
 	if vehicle.handbrake and speed_k > 0.15:
 		target = maxf(target, 0.52 + 0.4 * speed_k)
 	if vehicle.launch_timer > 0.0 and speed_k > 0.05:
@@ -133,7 +122,7 @@ func _process(delta: float) -> void:
 	_tyre_gain = lerpf(_tyre_gain, target, 1.0 - exp(-rate * delta))
 	_tyre.volume_db = SILENT_DB + (TYRE_MAX_DB - SILENT_DB) * _tyre_gain
 	# Heavier scrub raises the squeal a touch; the tiny jitter keeps it alive.
-	_tyre.pitch_scale = lerpf(0.88, 1.18, speed_k) + 0.14 * slide + randf_range(-0.012, 0.012)
+	_tyre.pitch_scale = lerpf(0.88, 1.18, speed_k) + 0.14 * _tyre_gain + randf_range(-0.012, 0.012)
 	_tyre2.volume_db = _tyre.volume_db - 5.5
 	_tyre2.pitch_scale = _tyre.pitch_scale * 1.045 + randf_range(-0.01, 0.01)
 
