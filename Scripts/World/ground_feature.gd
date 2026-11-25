@@ -48,18 +48,25 @@ func _draw() -> void:
 			var tip := dir * (radius - 2.5)
 			draw_colored_polygon(PackedVector2Array([tip, tip - dir * 3.0 + side * 1.7, tip - dir * 3.0 - side * 1.7]), Color(1, 1, 1, 0.5))
 	elif kind == "ramp":
-		draw_rect(pad, Color("2b2f36"))
-		draw_rect(pad, Color("ffb01a"), false, 0.7)
-		var y := pad.position.y + 4.0
+		# A painted launch ramp across the avenue: hazard edges, big chevrons and a
+		# bright lip at the take-off end, so it reads before the car reaches it.
+		draw_rect(pad, Color("23262c"))
+		draw_rect(pad.grow(-1.2), Color("2f343c"))
+		for side in [pad.position.x + 0.6, pad.end.x - 1.6]:
+			draw_rect(Rect2(Vector2(side, pad.position.y), Vector2(0.8, pad.size.y)), Color(1.0, 0.69, 0.1, 0.8))
+		var cx := pad.get_center().x
+		var y := pad.position.y + 6.0
 		while y < pad.end.y - 5.0:
 			var t := clampf((y - pad.position.y) / maxf(pad.size.y, 1.0), 0.0, 1.0)
-			var w := pad.size.x * 0.6
-			var cx := pad.get_center().x
+			var half := pad.size.x * 0.2
 			draw_colored_polygon(PackedVector2Array([
-				Vector2(cx - w * 0.5, y - 1.2), Vector2(cx + w * 0.5, y - 1.2),
-				Vector2(cx, y + 1.8),
-			]), Color(1.0, 0.78, 0.2, lerpf(0.3, 1.0, t)))
+				Vector2(cx - half, y), Vector2(cx + half, y),
+				Vector2(cx, y + 2.6),
+			]), Color(1.0, 0.74, 0.14, lerpf(0.3, 0.9, t)))
 			y += 7.0
+		# Both ends get the bright lip: the ramp launches from either direction.
+		draw_rect(Rect2(pad.position, Vector2(pad.size.x, 1.8)), Color(1.0, 0.88, 0.4, 0.9))
+		draw_rect(Rect2(Vector2(pad.position.x, pad.end.y - 1.8), Vector2(pad.size.x, 1.8)), Color(1.0, 0.88, 0.4, 0.9))
 	elif kind == "curve":
 		var a0 := PI
 		var a1 := PI * 1.5

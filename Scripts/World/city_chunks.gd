@@ -310,7 +310,8 @@ func _add_feature(_key: Vector2i, origin: Vector2, feature: String, entry: Dicti
 			_add_lamp(origin + Vector2(half + 1.2, PITCH * 0.5 - ROAD * 0.5 - 3.0), entry)
 			_add_lamp(origin + Vector2(PITCH - half - 1.2, PITCH * 0.5 + ROAD * 0.5 + 3.0), entry)
 		"ramp":
-			var pad := Rect2(1.0, 44.0, ROAD * 0.5 - 1.0, 32.0)
+			# The whole avenue is the ramp, so both lanes launch instead of only one.
+			var pad := Rect2(-ROAD * 0.5 + 1.0, 44.0, ROAD - 2.0, 34.0)
 			var mark2 := GroundFeature.new()
 			mark2.name = "Ramp"
 			ground.add_child(mark2)

@@ -178,7 +178,7 @@ func _physics(delta: float) -> void:
 		if v_long > 0.35:
 			v_long = maxf(0.0, v_long - spec.brake_force * brake_input * delta)
 		else:
-			v_long = maxf(-spec.reverse_max_speed, v_long - spec.accel * 0.5 * brake_input * delta)
+			v_long = maxf(-spec.reverse_max_speed, v_long - spec.accel * 0.85 * brake_input * delta)
 
 	# --- drag
 	v_long -= v_long * absf(v_long) * spec.air_drag * delta
@@ -348,7 +348,9 @@ func hit_ramp() -> void:
 	if airborne or _ramp_cd > 0.0:
 		return
 	var speed := velocity.length()
-	_air_vel = 6.2 + minf(speed * 0.075, 4.8)
+	# The faster the car comes in, the bigger the jump: a crawl barely hops, a full
+	# speed run leaves the road for over a second.
+	_air_vel = 7.4 + minf(speed * 0.13, 6.6)
 	air_height = 0.02
 	airborne = true
 	collision_mask = 0

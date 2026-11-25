@@ -10,7 +10,7 @@ extends Resource
 @export var max_speed: float = 52.0
 @export var accel: float = 16.0
 @export var brake_force: float = 34.0
-@export var reverse_max_speed: float = 13.0
+@export var reverse_max_speed: float = 22.0
 @export var rolling_resist: float = 2.6
 @export var air_drag: float = 0.0009
 
