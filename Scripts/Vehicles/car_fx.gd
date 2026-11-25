@@ -109,7 +109,6 @@ func _process(_delta: float) -> void:
 	var back_angle := back.angle()
 	var half_w := _spec.width * 0.5
 	var lit := clampf(vehicle.headlight_power * (0.22 + 0.7 * DayLight.headlight_level()), 0.0, 1.0)
-	var slip := vehicle.slip
 	var moving := vehicle.velocity.length()
 	if vehicle.boosting and not _was_boosting:
 		_burst = 1.0
@@ -138,7 +137,7 @@ func _process(_delta: float) -> void:
 		var node2: CPUParticles2D = item["node"]
 		var side2: float = item["side"]
 		node2.position = _screen_offset(Vector3(-_spec.length * 0.32, 0.1, side2 * half_w * 0.42), heading)
-		var sliding := slip > 2.6 and moving > 4.0
+		var sliding := vehicle.drifting or (vehicle.wheelspin > 0.35 and moving > 1.0)
 		node2.emitting = sliding
 		node2.visible = sliding
 

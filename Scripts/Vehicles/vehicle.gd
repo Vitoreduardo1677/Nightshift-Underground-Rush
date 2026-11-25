@@ -9,15 +9,23 @@ signal hit_vehicle(other: Node, strength: float)
 
 const LAUNCH_CHARGE := 1.6
 const LAUNCH_TIME := 1.1
-## Speed ratio where each gear ends. Four wide gears: every gear pulls for a long
-## stretch of road, so shifts stay spaced and the engine note can be heard.
-const GEAR_BANDS := [0.30, 0.58, 0.82]
+## Speed ratio where each gear ends. Six gears, the low ones wider so the car still
+## pulls hard off the line and every shift stays far enough apart to be heard.
+const GEAR_BANDS := [0.22, 0.42, 0.60, 0.76, 0.90]
 ## Seconds of torque cut right after an upshift: the gear change is felt and heard
 ## instead of the needle jumping straight into the next gear.
-const SHIFT_CUT := 0.22
+const SHIFT_CUT := 0.18
 ## Speed-ratio margin the car must fall below before it shifts back down, so a
 ## gear does not flicker back and forth around its change point.
 const SHIFT_HYST := 0.045
+## A real slide: at speed, the body off its path by a real angle, held a moment.
+## A lane change or a fast corner never reaches these, so it is not a drift. The
+## angle to enter is well above the angle to leave, so the flag cannot flutter.
+const DRIFT_MIN_SPEED := 8.0
+const DRIFT_MIN_SLIP := 3.0
+const DRIFT_ENTER_ANGLE := 0.23
+const DRIFT_EXIT_ANGLE := 0.13
+const DRIFT_HOLD := 0.18
 
 @export var spec: VehicleSpec
 @export var player_controlled := false
@@ -31,6 +39,8 @@ var boosting := false
 
 var nitro := 1.0
 var slip := 0.0
+var slide_angle := 0.0
+var drifting := false
 var headlights_on := true
 var headlight_power := 1.0
 var input_locked := false
@@ -59,6 +69,7 @@ var _base_mask := 3
 var _contact_frame := -1
 var _shift_cut := 0.0
 var _gear_live := 0
+var _drift_hold := 0.0
 
 func _ready() -> void:
 	if spec == null:
@@ -152,6 +163,9 @@ func _physics(delta: float) -> void:
 	# --- engine
 	var max_speed := spec.max_speed * (1.0 + spec.nitro_speed_bonus if boosting else 1.0)
 	var engine := spec.accel * (spec.nitro_accel_mult if boosting else 1.0)
+	# Tall gears pull softer than first, so the needle still hangs a moment in each
+	# ratio: six gears stay audible instead of machine-gunning through the box.
+	engine *= lerpf(1.10, 0.78, clampf(float(maxi(gear_number(), 1) - 1) / 5.0, 0.0, 1.0))
 	if launch_timer > 0.0:
 		engine *= 1.0 + 0.9 * _launch_boost
 	if _shift_cut > 0.0 and not boosting:
@@ -193,8 +207,16 @@ func _physics(delta: float) -> void:
 			v_long = cos(clamped) * planar
 			v_lat = sin(clamped) * planar
 	slip = absf(v_lat)
+	# Slide angle measured on the tyres alone, before launch wheelspin inflates slip:
+	# a spinning wheel on a straight line is not a drift.
+	slide_angle = atan2(slip, maxf(absf(v_long), 0.5))
 	if wheelspin > 0.04 and speed_abs < 18.0:
 		slip = maxf(slip, wheelspin * 6.5)
+	# Planar speed, not the forward part: a car sliding deep sideways is still fast,
+	# and the drift must not switch off halfway through it.
+	var sliding_now := slide_now(plan_speed, slip, slide_angle, handbrake)
+	_drift_hold = _drift_hold + delta if sliding_now else 0.0
+	drifting = _drift_hold >= DRIFT_HOLD
 
 	# --- gearbox: shifts up at a band, drops back only clearly below it, and cuts
 	# torque for a moment so every change is felt and heard.
@@ -373,6 +395,8 @@ func respawn(plan_position: Vector2, heading: float) -> void:
 	rotation = heading
 	velocity = Vector2.ZERO
 	slip = 0.0
+	drifting = false
+	_drift_hold = 0.0
 	_shift_cut = 0.0
 	_gear_live = 0
 	if visual != null:
@@ -399,6 +423,15 @@ func gear_number() -> int:
 			gear += 1
 	return gear
 
+## What counts as a drift, decided in one place: the score chain, the tyre smoke and
+## the rubber on the road all ask this. A fast corner or a lane change keeps the car
+## pointing where it is going, so it never qualifies.
+func slide_now(plan_speed: float, slip_mps: float, slide_angle_rad: float, hb: bool) -> bool:
+	if hb and plan_speed > 6.0 and slip_mps > 1.2:
+		return true
+	var enter := DRIFT_EXIT_ANGLE if drifting else DRIFT_ENTER_ANGLE
+	return plan_speed > DRIFT_MIN_SPEED and slip_mps > DRIFT_MIN_SLIP and slide_angle_rad > enter
+
 ## Live numbers for the HUD, the tests and for tuning.
 func state_report() -> Dictionary:
 	return {
@@ -414,6 +447,8 @@ func state_report() -> Dictionary:
 		"airborne": airborne,
 		"wheelspin": wheelspin,
 		"slip": slip,
+		"slide_angle_deg": rad_to_deg(slide_angle),
+		"drifting": drifting,
 		"bump_hits": bump_hits,
 		"ramp_hits": ramp_hits,
 		"mass": mass,

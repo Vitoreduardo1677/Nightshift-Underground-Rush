@@ -62,7 +62,10 @@ func _process(delta: float) -> void:
 	zoom = Vector2(z, z)
 
 	_shake = maxf(0.0, _shake - delta * 70.0)
-	var drift_target := clampf((target.slip - 2.0) / 12.0, 0.0, 1.0) * 2.2
+	# Only a real slide moves the camera: a lane change keeps the frame steady.
+	var drift_target := 0.0
+	if target.drifting:
+		drift_target = clampf((target.slip - 2.0) / 12.0, 0.0, 1.0) * 2.2
 	_drift = lerpf(_drift, drift_target, 1.0 - exp(-5.0 * delta))
 	var amount := _shake + _drift
 	if amount > 0.05:

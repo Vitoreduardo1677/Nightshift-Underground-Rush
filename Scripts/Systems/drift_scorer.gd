@@ -6,7 +6,7 @@ signal banked(score: int, total: int, multiplier: float)
 signal lost(score: int)
 
 @export var min_slip := 2.6
-@export var min_speed := 6.0
+@export var min_speed := 8.0
 @export var points_per_unit := 0.95
 @export var combo_step := 0.4
 @export var combo_interval := 1.4
@@ -30,7 +30,9 @@ func _process(delta: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
 	var speed := vehicle.velocity.length()
-	var sliding := vehicle.slip > min_slip and speed > min_speed
+	# Vehicle.drifting already requires a real slide angle, sustained: a lane change
+	# or a gentle corner never starts a drift chain.
+	var sliding := vehicle.drifting and speed > min_speed and vehicle.slip > min_slip
 	if sliding:
 		_sliding = true
 		_clean_time = 0.0
