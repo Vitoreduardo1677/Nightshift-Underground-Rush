@@ -115,9 +115,11 @@ func _process(delta: float) -> void:
 		target = maxf(target, 0.52 + 0.4 * speed_k)
 	if vehicle.launch_timer > 0.0 and speed_k > 0.05:
 		target = maxf(target, 0.95)
-	if vehicle.airborne or (speed < 2.5 and vehicle.launch_timer <= 0.0):
+	# Rolling backwards is not a slide: reverse never drags the drift squeal with it.
+	var reversing := vehicle.velocity.dot(Vector2.RIGHT.rotated(vehicle.rotation)) < -0.4
+	if reversing or vehicle.airborne or (speed < 2.5 and vehicle.launch_timer <= 0.0):
 		target = 0.0
-	_brake_gain = brake
+	_brake_gain = 0.0 if reversing else brake
 	var rate := 15.0 if target > _tyre_gain else 5.5
 	_tyre_gain = lerpf(_tyre_gain, target, 1.0 - exp(-rate * delta))
 	_tyre.volume_db = SILENT_DB + (TYRE_MAX_DB - SILENT_DB) * _tyre_gain

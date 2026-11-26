@@ -120,9 +120,13 @@ func _build_layers() -> void:
 
 func _spawn_player() -> void:
 	var car := PLAYER_SCENE.instantiate()
-	var spec := load(DEFAULT_CAR) as VehicleSpec
+	# A private copy per run: garage upgrades must never leak into the traffic and
+	# police cars that share the same .tres.
+	var spec := (load(DEFAULT_CAR) as VehicleSpec).duplicate() as VehicleSpec
 	if spec != null:
+		GameState.apply_upgrades(spec)
 		car.spec = spec
+		car.paint_color = GameState.paint_color()
 	car.player_controlled = true
 	var spawn: Dictionary = data.get("spawn", {})
 	var pos: Array = spawn.get("pos", [0.0, 0.0])

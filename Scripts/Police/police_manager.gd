@@ -42,8 +42,8 @@ func setup(p_player: Vehicle, p_physics: Node2D, p_hud: Node) -> void:
 func _spawn_patrols() -> void:
 	var center := CityChunks.chunk_of(player.position if player != null else Vector2.ZERO)
 	var routes := [
-		CityChunks.loop_route(center + Vector2i(-1, -1), 2),
-		CityChunks.loop_route(center + Vector2i(1, 0), 1),
+		CityChunks.lane_route(CityChunks.loop_route(center + Vector2i(-1, -1), 2), 2.6),
+		CityChunks.lane_route(CityChunks.loop_route(center + Vector2i(1, 0), 1), 2.6),
 	]
 	for i in routes.size():
 		var car := _make_police_car()
@@ -55,9 +55,9 @@ func _spawn_patrols() -> void:
 		car.rotation = (route[1] as Vector2 - route[0]).angle()
 		var driver := AiDriver.new()
 		driver.name = "PatrolDriver"
+		driver.loop_route = true
 		add_child(driver)
 		driver.setup(car, route, 0.36, 0.0)
-		driver.loop_route = true
 		_patrols.append({"vehicle": car, "driver": driver})
 
 func _make_police_car() -> Vehicle:

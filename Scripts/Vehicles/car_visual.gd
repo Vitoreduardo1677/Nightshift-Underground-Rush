@@ -20,7 +20,7 @@ static var _unit_triangle: ArrayMesh
 
 func setup(v: Vehicle) -> void:
 	vehicle = v
-	faces = CarModel.build(v.spec)
+	faces = CarModel.build(v.spec, v.paint_color)
 	# Only the car you drive gets the particle-heavy effects; traffic and police keep
 	# the plain body, which is what saves dozens of draw calls in busy streets.
 	if v.player_controlled:
@@ -31,9 +31,9 @@ func setup(v: Vehicle) -> void:
 	snap()
 
 ## Static preview used by the editor: draws the car without a physics body.
-func setup_preview(spec: VehicleSpec, plan_position: Vector2, heading: float) -> void:
+func setup_preview(spec: VehicleSpec, plan_position: Vector2, heading: float, paint: Color = Color(0, 0, 0, 0)) -> void:
 	vehicle = null
-	faces = CarModel.build(spec) if spec != null else []
+	faces = CarModel.build(spec, paint) if spec != null else []
 	position = IsoSpace.from_plan(plan_position)
 	_heading = heading
 	queue_redraw()

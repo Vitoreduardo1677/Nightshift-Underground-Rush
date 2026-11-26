@@ -29,6 +29,8 @@ const DRIFT_HOLD := 0.18
 
 @export var spec: VehicleSpec
 @export var player_controlled := false
+## Body paint chosen in the garage. Alpha 0 keeps the spec's own colour.
+var paint_color := Color(0, 0, 0, 0)
 
 var throttle := 0.0
 var brake_input := 0.0
@@ -290,24 +292,44 @@ func _bounce_off_car(other: Vehicle, normal: Vector2, into: float) -> void:
 	var rel := velocity - other.velocity
 	var vn := rel.dot(normal)
 	if vn >= 0.0:
+		# Touching while already moving apart: only keep the bodies out of each other.
+		_separate_from(other, normal, into)
 		return
 	var inv_a := 1.0 / maxf(mass, 1.0)
 	var inv_b := 1.0 / maxf(other.mass, 1.0)
-	var restitution := 0.42 if into > 3.0 else 0.16
+	var restitution := clampf(0.22 + into * 0.035, 0.22, 0.6)
 	var impulse := -(1.0 + restitution) * vn / maxf(inv_a + inv_b, 0.00001)
-	var dv_a := minf(impulse * inv_a, 16.0)
-	var dv_b := minf(impulse * inv_b, 16.0)
+	var dv_a := minf(impulse * inv_a, 30.0)
+	var dv_b := minf(impulse * inv_b, 30.0)
 	velocity += normal * dv_a
 	other.velocity -= normal * dv_b
+	# Tangential scrub: the two bodies grab instead of sliding past each other, so a
+	# side swipe feels like sheet metal and not like ice.
+	var tangent := rel - normal * vn
+	var scrub_len := tangent.length()
+	if scrub_len > 0.05:
+		var grip := clampf(0.12 + into * 0.03, 0.12, 0.6)
+		var dir := tangent / scrub_len
+		var scrub := minf(scrub_len * grip * 0.5, 6.0)
+		velocity -= dir * scrub
+		other.velocity += dir * scrub
 	slip = maxf(slip, absf(vn) * 0.35)
 	other.slip = maxf(other.slip, absf(vn) * 0.3)
+	# Spin both cars by where the hit landed across their width.
 	var offset := other.position - position
 	var side := offset.dot(Vector2.RIGHT.rotated(rotation).orthogonal())
-	var kick := clampf(absf(side) * 0.022, 0.0, 0.22) * clampf(dv_a / 12.0, 0.0, 1.0)
+	var kick := clampf(absf(side) * 0.03, 0.0, 0.26) * clampf(dv_a / 10.0, 0.0, 1.0)
 	rotation += -signf(side) * kick
-	other.rotation -= -signf(side) * kick * 0.6
+	other.rotation -= -signf(side) * kick * 0.7
 	bump_hits += 1
-	var push := minf(into * 0.03, 0.25)
+	_separate_from(other, normal, into)
+
+## Keeps the two bodies out of each other after a hit, sharing the shove between both:
+## a parked car is pushed away instead of one of them sinking into the other.
+func _separate_from(other: Vehicle, normal: Vector2, into: float) -> void:
+	var push := clampf((into - 0.4) * 0.07, 0.0, 0.75)
+	if push <= 0.0:
+		return
 	position -= normal * push * 0.5
 	other.position += normal * push * 0.5
 

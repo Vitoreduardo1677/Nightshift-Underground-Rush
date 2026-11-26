@@ -16,7 +16,10 @@ const EDITOR_RADIUS := 1
 const MAX_BUILDS_PER_FRAME := 2
 const BUILD_BUDGET_USEC := 3500
 ## Lane radius used to drive around a roundabout island (island is 7 m, ring is 16 m).
-const ROTARY_RING := 15.0
+const ROTARY_RING := 13.0
+## Space between the points of a roundabout arc. Short legs keep the route driver on
+## the ring instead of letting it swing at a far waypoint and cut across the island.
+const ROTARY_STEP := 3.2
 
 var ground: Node2D
 var objects: Node2D
@@ -91,6 +94,115 @@ static func snap_to_road(p: Vector2) -> Vector2:
 		return Vector2(ax, p.y)
 	return Vector2(p.x, ay)
 
+## Driving route between two world points, kept on the avenue grid: it leaves on
+## the avenue the start sits on, turns at the crossings, goes around every
+## roundabout island on the ring lane and arrives on the target's avenue.
+static func street_path(a: Vector2, b: Vector2) -> Array:
+	var pa := snap_to_road(a)
+	var pb := snap_to_road(b)
+	var best: Array = []
+	var best_len := INF
+	for a_up in [false, true]:
+		var na := _anchor(pa, a_up)
+		for b_up in [false, true]:
+			var nb := _anchor(pb, b_up)
+			for x_first in [true, false]:
+				var nodes := _grid_legs(na, nb, x_first)
+				var length: float = pa.distance_to(nodes[0] as Vector2) + (nodes[nodes.size() - 1] as Vector2).distance_to(pb)
+				for i in range(1, nodes.size()):
+					length += (nodes[i - 1] as Vector2).distance_to(nodes[i])
+				if length < best_len - 0.001:
+					best_len = length
+					best = nodes
+	if best.is_empty():
+		return _clean_path([pa, pb])
+	var pts: Array = [pa]
+	for node in best:
+		pts.append(node)
+	pts.append(pb)
+	return _clean_path(_around_rotaries(pts))
+
+## Crossing where a route leaves (or reaches) a point on an avenue. It is the next
+## crossing on the way to the other end, so the route never doubles back first.
+static func _anchor(p: Vector2, up: bool) -> Vector2:
+	var ax := nearest_road(p.x)
+	var ay := nearest_road(p.y)
+	if absf(p.x - ax) <= absf(p.y - ay):
+		var ny := p.y
+		if not is_equal_approx(p.y, ay):
+			ny = ceilf(p.y / PITCH) * PITCH if up else floorf(p.y / PITCH) * PITCH
+		return Vector2(ax, ny)
+	var nx := p.x
+	if not is_equal_approx(p.x, ax):
+		nx = ceilf(p.x / PITCH) * PITCH if up else floorf(p.x / PITCH) * PITCH
+	return Vector2(nx, ay)
+
+## Crossings of the avenue grid between two intersections, as one of the two
+## Manhattan options (all nodes are avenue crossings).
+static func _grid_legs(from: Vector2, to: Vector2, x_first: bool) -> Array:
+	var out: Array = [from]
+	var ix := int(roundf(from.x / PITCH))
+	var iy := int(roundf(from.y / PITCH))
+	var tx := int(roundf(to.x / PITCH))
+	var ty := int(roundf(to.y / PITCH))
+	var dx := 1 if tx >= ix else -1
+	var dy := 1 if ty >= iy else -1
+	if x_first:
+		for x in range(ix + dx, tx + dx, dx):
+			out.append(Vector2(float(x) * PITCH, float(iy) * PITCH))
+		for y in range(iy + dy, ty + dy, dy):
+			out.append(Vector2(float(tx) * PITCH, float(y) * PITCH))
+	else:
+		for y in range(iy + dy, ty + dy, dy):
+			out.append(Vector2(float(ix) * PITCH, float(y) * PITCH))
+		for x in range(ix + dx, tx + dx, dx):
+			out.append(Vector2(float(x) * PITCH, float(ty) * PITCH))
+	return out
+
+## Replaces every roundabout crossing by an arc on the ring lane, so no leg of the
+## route crosses the solid island at the middle of the avenue.
+static func _around_rotaries(pts: Array) -> Array:
+	var n := pts.size()
+	if n < 3:
+		return pts
+	var out: Array = []
+	for i in n:
+		var p: Vector2 = pts[i]
+		if i == 0 or i == n - 1 or feature_for(chunk_of(p)) != "rotary":
+			out.append(p)
+			continue
+		var prev: Vector2 = pts[i - 1]
+		var next: Vector2 = pts[i + 1]
+		var dir_in: Vector2 = p - prev
+		var dir_out: Vector2 = next - p
+		if dir_in.length_squared() < 0.01 or dir_out.length_squared() < 0.01:
+			out.append(p)
+			continue
+		for q in _rotary_arc(p, dir_in.normalized(), dir_out.normalized()):
+			if out.is_empty() or out[out.size() - 1].distance_to(q) > 1.0:
+				out.append(q)
+	return out
+
+## Drops repeated points and points that sit on the straight line between their
+## neighbours, keeping the turned corners and the roundabout arcs.
+static func _clean_path(pts: Array) -> Array:
+	var out: Array = []
+	for item in pts:
+		var p: Vector2 = item
+		if out.is_empty() or out[out.size() - 1].distance_squared_to(p) > 0.25:
+			out.append(p)
+	if out.size() < 3:
+		return out
+	var keep: Array = [out[0]]
+	for i in range(1, out.size() - 1):
+		var a: Vector2 = out[i - 1]
+		var b: Vector2 = out[i]
+		var c: Vector2 = out[i + 1]
+		if (b - a).normalized().dot((c - b).normalized()) < 0.9995:
+			keep.append(b)
+	keep.append(out[out.size() - 1])
+	return keep
+
 static func hash01(key: Vector2i, salt: int) -> float:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(key.x, key.y, salt))
@@ -149,22 +261,44 @@ static func loop_route(center: Vector2i, half: int) -> Array:
 	while x < x1:
 		out.append(Vector2(x, y0))
 		x += PITCH
-	out.append(Vector2(x1, y0))
 	var y := y0
 	while y < y1:
 		out.append(Vector2(x1, y))
 		y += PITCH
-	out.append(Vector2(x1, y1))
 	x = x1
 	while x > x0:
 		out.append(Vector2(x, y1))
 		x -= PITCH
-	out.append(Vector2(x0, y1))
 	y = y1
 	while y > y0:
 		out.append(Vector2(x0, y))
 		y -= PITCH
 	return _avoid_rotaries(out)
+
+## Shifts a closed route onto the right-hand lane of the direction it travels, so
+## traffic keeps to its own side of the avenue instead of riding the centre line.
+## Every point moves perpendicular to the path through it, which keeps the long legs,
+## the corners and the ring around a rotary all parallel to the road.
+static func lane_route(points: Array, lane: float) -> Array:
+	var n := points.size()
+	if n < 3 or is_zero_approx(lane):
+		return points
+	var out: Array = []
+	var last_dir := Vector2.ZERO
+	for i in n:
+		var p: Vector2 = points[i]
+		var prev: Vector2 = points[(i - 1 + n) % n]
+		var next: Vector2 = points[(i + 1) % n]
+		var dir := next - prev
+		if dir.length_squared() < 0.0001:
+			dir = last_dir
+		if dir.length_squared() < 0.0001:
+			out.append(p)
+			continue
+		dir = dir.normalized()
+		last_dir = dir
+		out.append(p + Vector2(-dir.y, dir.x) * lane)
+	return out
 
 ## A roundabout puts a solid island on the middle of the avenue, so a straight route
 ## through that intersection would ram it. Every rotary waypoint becomes an arc around
@@ -181,7 +315,14 @@ static func _avoid_rotaries(points: Array) -> Array:
 			continue
 		var prev: Vector2 = points[(i - 1 + n) % n]
 		var next: Vector2 = points[(i + 1) % n]
-		for q in _rotary_arc(p, (p - prev).normalized(), (next - p).normalized()):
+		var dir_in: Vector2 = p - prev
+		var dir_out: Vector2 = next - p
+		# Repeated waypoints used to make one of these zero: the arc then spanned the
+		# wrong side of the island, so a degenerate leg keeps the plain waypoint.
+		if dir_in.length_squared() < 0.01 or dir_out.length_squared() < 0.01:
+			out.append(p)
+			continue
+		for q in _rotary_arc(p, dir_in.normalized(), dir_out.normalized()):
 			if out.is_empty() or out[out.size() - 1].distance_to(q) > 1.0:
 				out.append(q)
 	return out
@@ -193,8 +334,14 @@ static func _rotary_arc(p: Vector2, dir_in: Vector2, dir_out: Vector2) -> Array:
 	var a1 := dir_out.angle()
 	var sweep := wrapf(a1 - a0, -PI, PI)
 	if absf(sweep) < 0.35:
-		sweep = PI
-	var steps := maxi(1, int(ceil(absf(sweep) / (PI * 0.5))))
+		if dir_in.dot(dir_out) < 0.0:
+			# Turning back on the same avenue: a car loops the whole roundabout.
+			sweep = -TAU
+		else:
+			# Straight through the intersection: the loop still turns right around
+			# the island, on the same side as every other corner of the route.
+			sweep = -PI
+	var steps := maxi(2, int(ceil(absf(sweep) * ROTARY_RING / ROTARY_STEP)))
 	var pts: Array = []
 	for k in steps + 1:
 		var ang := a0 + sweep * float(k) / float(steps)

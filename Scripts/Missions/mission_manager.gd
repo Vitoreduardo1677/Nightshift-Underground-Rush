@@ -36,6 +36,9 @@ var _drift_start := 0
 var _done_wait := 0.0
 var _last_center := Vector2i(999999, 999999)
 var _gen_clock := 0.0
+var _route_cache: Array = []
+var _route_from := Vector2.INF
+var _route_target := Vector2.INF
 
 func setup(p_player: Vehicle, p_ground: Node2D, p_physics: Node2D, p_hud: Node, p_races: RaceManager, p_drift: DriftScorer, p_police: PoliceManager, p_hub: Node) -> void:
 	player = p_player
@@ -48,7 +51,10 @@ func setup(p_player: Vehicle, p_ground: Node2D, p_physics: Node2D, p_hud: Node, 
 	prompt_hub = p_hub
 	missions = Mission.load_catalog(MISSIONS_PATH)
 	for item in missions:
-		_add_marker(item as Mission)
+		var m := item as Mission
+		m.start_position = _off_island(m.start_position)
+		m.target_position = _off_island(m.target_position)
+		_add_marker(m)
 	if police != null:
 		police.busted.connect(_on_police_busted)
 		police.escaped.connect(_on_police_escaped)
@@ -137,6 +143,8 @@ func _make_generated(key: Vector2i) -> Mission:
 		tdy = rng.randi_range(-3, 3)
 	var tkey := key + Vector2i(tdx, tdy)
 	m.target_position = Vector2(float(tkey.x) * CityChunks.PITCH + CityChunks.PITCH * 0.5, float(tkey.y) * CityChunks.PITCH)
+	m.start_position = _off_island(m.start_position)
+	m.target_position = _off_island(m.target_position)
 	var dist := m.start_position.distance_to(m.target_position)
 	m.required_rep = 0
 	m.heat = 0
@@ -171,20 +179,17 @@ func _make_generated(key: Vector2i) -> Mission:
 			m.color = Color("a44bff")
 	m.reward_money = int(220.0 + dist * 1.5)
 	m.reward_rep = int(10.0 + dist * 0.06)
-	m.route = _street_route(m.start_position, m.target_position)
 	return m
 
-func _street_route(a: Vector2, b: Vector2) -> Array:
-	var out: Array = []
-	var a_on_vertical := absf(a.x - CityChunks.nearest_road(a.x)) < 2.0
-	if a_on_vertical:
-		out.append(Vector2(a.x, b.y))
-	else:
-		var avenue := CityChunks.nearest_road(b.x)
-		out.append(Vector2(avenue, a.y))
-		out.append(Vector2(avenue, b.y))
-	out.append(b)
-	return out
+## A job point that lands in the middle of a roundabout island moves to the ring
+## lane, so the marker and its beam stay on the tarmac.
+func _off_island(p: Vector2) -> Vector2:
+	if CityChunks.feature_for(CityChunks.chunk_of(p)) != "rotary":
+		return p
+	var node := Vector2(CityChunks.nearest_road(p.x), CityChunks.nearest_road(p.y))
+	if p.distance_to(node) < CityChunks.ROTARY_RING * 0.7:
+		return p + Vector2(0.0, CityChunks.ROTARY_RING)
+	return p
 
 func _generated_count() -> int:
 	var n := 0
@@ -435,10 +440,21 @@ func map_points() -> Array:
 
 ## Street route of the active mission, starting at the car, for the minimap.
 func map_route() -> Array:
-	if state != State.ACTIVE or active == null or active.route.is_empty():
+	if state != State.ACTIVE or active == null or active.category == "escape":
 		return []
+	if player == null or not is_instance_valid(player):
+		return []
+	var target := active.target_position
+	if target == _route_target and not _route_cache.is_empty() and player.position.distance_squared_to(_route_from) < 36.0:
+		var cached: Array = [player.position]
+		for i in range(1, _route_cache.size()):
+			cached.append(_route_cache[i])
+		return cached
+	_route_target = target
+	_route_from = player.position
+	_route_cache = CityChunks.street_path(player.position, target)
 	var out: Array = [player.position]
-	for p in active.route:
+	for p in _route_cache:
 		out.append(p)
 	return out
 

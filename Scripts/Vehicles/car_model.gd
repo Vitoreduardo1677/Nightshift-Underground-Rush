@@ -17,13 +17,13 @@ class Face:
 
 const ORIGIN := Vector3(0.0, 0.45, 0.0)
 
-static func build(spec: VehicleSpec) -> Array:
+static func build(spec: VehicleSpec, body_paint: Color = Color(0, 0, 0, 0)) -> Array:
 	var faces: Array = []
 	var half_l: float = spec.length * 0.5
 	var half_w: float = spec.width * 0.5
 	var sill := 0.15
 	var belt := 0.58
-	var body: Color = spec.body_color
+	var body: Color = spec.body_color if body_paint.a <= 0.0 else body_paint
 	var glass := Color("0a1622")
 	var tyre := Color("08090c")
 	var rim := Color("aeb6c4")

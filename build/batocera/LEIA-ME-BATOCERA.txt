@@ -20,16 +20,20 @@ Controles (joystick + botoes de fliperama)
 ------------------------------------------
 Joystick esquerda/direita ....... estercar
 BOTAO 1 ......................... acelerar
-BOTAO 2 ......................... frear / re (... segurando parado)
+BOTAO 2 ......................... frear / dar re
 BOTAO 3 ......................... nitro
-BOTAO 4 ......................... freio de mao (drift)
-BOTAO 5 ......................... interagir (iniciar corrida/missao)
-BOTAO 6 (opcional) .............. farois
-START (botao 8 do encoder) ...... pausar
-SELECT / COIN (botao 7) ......... reposicionar o carro
+BOTAO 4 ......................... acao (iniciar corrida ou missao)
+BOTAO 5 ......................... freio de mao (drift)
+BOTAO 6 ......................... reposicionar o carro
+START (botao 7 do encoder) ...... pausar
+SELECT / COIN (botao 6) ......... pausar
 
-Teclado (para testes no PC): W/Setas acelerar e virar, S frear, Espaco freio de mao,
-Shift ou E nitro, F interagir, Esc/P pausar, R reposicionar, H farois.
+Os numeros acima sao os do encoder padrao: BOTAO 1 = botao 0, BOTAO 2 = botao 1,
+e assim por diante. Se o seu encoder inverter algum botao, me avise que eu troco
+o mapeamento no projeto.
+
+Teclado (para testes no PC): W/S ou setas acelerar e frear, A/D estercar,
+Espaco freio de mao, Shift nitro, E acao, R reposicionar, Esc/P pausar, H farois.
 
 Sair do jogo
 ------------
