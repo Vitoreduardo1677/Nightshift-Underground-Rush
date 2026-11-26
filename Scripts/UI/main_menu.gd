@@ -139,7 +139,7 @@ func _build() -> void:
 	box.add_child(quit)
 
 	var foot := Label.new()
-	foot.text = "JOYSTICK DIRECAO   B1 GAS   B2 FREIO   B3 NITRO   B4 ACAO   B5 MAO   B6 RESET   PAUSA DEDICADO"
+	foot.text = "JOYSTICK DIRECAO   B1 GAS   B2 FREIO   B3 NITRO   B4 ACAO   B5 MAO   B6 PAUSA"
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot.add_theme_font_size_override("font_size", 11)
 	foot.add_theme_color_override("font_color", Color(0.6, 0.65, 0.75, 0.45))
@@ -286,7 +286,7 @@ func _build_garage() -> void:
 	var foot := HBoxContainer.new()
 	col.add_child(foot)
 	var help := Label.new()
-	help.text = "SETAS NAVEGAM   •   ENTER COMPRA   •   ESC VOLTA"
+	help.text = "JOYSTICK NAVEGA   •   B4 COMPRA   •   B6 VOLTA"
 	help.add_theme_font_size_override("font_size", 11)
 	help.add_theme_color_override("font_color", Color(0.6, 0.65, 0.75, 0.45))
 	foot.add_child(help)

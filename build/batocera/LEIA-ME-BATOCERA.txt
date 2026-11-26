@@ -16,28 +16,29 @@ Instalacao
 2. No Batocera, atualize a lista de jogos (Menu > Atualizar lista de jogos).
 3. O jogo aparece no sistema "Ports" com o nome NIGHTSHIFT.
 
-Controles (joystick + botoes de fliperama)
-------------------------------------------
+Controles (1 joystick + 6 botoes)
+---------------------------------
 Joystick esquerda/direita ....... estercar
-BOTAO 1 ......................... acelerar
-BOTAO 2 ......................... frear / dar re
-BOTAO 3 ......................... nitro
-BOTAO 4 ......................... acao (iniciar corrida ou missao)
-BOTAO 5 ......................... freio de mao (drift)
-BOTAO 6 ......................... reposicionar o carro
-START (botao 7 do encoder) ...... pausar
-SELECT / COIN (botao 6) ......... pausar
+Joystick cima/baixo ............. navegar nos menus e na garagem
+BOTAO 1 (indice 0) .............. acelerar
+BOTAO 2 (indice 1) .............. frear / dar re
+BOTAO 3 (indice 2) .............. nitro
+BOTAO 4 (indice 3) .............. acao / confirmar (inicia corrida ou missao)
+BOTAO 5 (indice 4) .............. freio de mao (drift)
+BOTAO 6 (indice 5) .............. pausar / voltar
 
-Os numeros acima sao os do encoder padrao: BOTAO 1 = botao 0, BOTAO 2 = botao 1,
+No menu: o joystick escolhe, o BOTAO 4 confirma e o BOTAO 6 volta.
+Os indices acima sao os do encoder padrao: BOTAO 1 = botao 0, BOTAO 2 = botao 1,
 e assim por diante. Se o seu encoder inverter algum botao, me avise que eu troco
 o mapeamento no projeto.
 
 Teclado (para testes no PC): W/S ou setas acelerar e frear, A/D estercar,
-Espaco freio de mao, Shift nitro, E acao, R reposicionar, Esc/P pausar, H farois.
+Espaco freio de mao, Shift nitro, E acao, R reposicionar o carro, Esc/P pausar,
+H farois.
 
 Sair do jogo
 ------------
-Start > "SAIR PARA O MENU" > no menu principal escolha "SAIR".
+BOTAO 6 (pausa) > "SAIR PARA O MENU" > no menu principal escolha "SAIR".
 O Batocera volta para a tela de selecao de jogos.
 
 Observacao
